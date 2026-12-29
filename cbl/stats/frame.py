@@ -37,6 +37,8 @@ def series_frame(series: list[dict], matches: list[dict]) -> pd.DataFrame:
     for c in ("public_note", "private_note", "status", "result_override"):
         if c not in s:
             s[c] = None
+    for c in ("public_note", "private_note"):        # a series with no note has None, never pandas' "nan"
+        s[c] = s[c].astype(object).where(s[c].notna(), None)
     s["status"] = s["status"].fillna("closed")
     s["ended_early"] = (s["status"] == "closed") & (~s["complete"]) & (s["maps_played"] > 0)
     return s.sort_values(["title", "series_no"]).reset_index(drop=True)

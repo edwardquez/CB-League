@@ -60,6 +60,17 @@ class Engine:
         pm = pm if self.title is None else pm[pm.title == self.title]
         return pm.sort_values(["title", "seq", "team", "player"]).reset_index(drop=True)
 
+    @cached_property
+    def prior(self) -> pd.DataFrame | None:
+        """The season before this one, for what leans on it early in a new season (projections, ratings); None without one."""
+        if self.title is None:
+            return None
+        cfg = self.titles.get(self.title) or {}; pm = self._all[2]
+        last = cfg.get("borrow_from") or next((t for t in sorted(self.titles, key=lambda t: -self.titles[t].get("order", 0))
+                                               if self.titles[t].get("order", 0) < cfg.get("order", 0)), None)
+        pm = pm[pm.title == last] if last else pm.iloc[0:0]
+        return pm.sort_values(["seq", "team", "player"]).reset_index(drop=True) if len(pm) else None
+
     @property
     def empty(self) -> bool:
         return self.pm.empty
@@ -110,8 +121,23 @@ class Engine:
     def scope(self, mode: str | None = None) -> pd.DataFrame:
         return self.pm if mode in (None, "ALL") else self.pm[self.pm["mode"] == mode]
 
-    def standings(self, mode: str | None = None) -> pd.DataFrame:
+    def standings_by_series(self, mode: str | None = None) -> list[tuple[dict, pd.DataFrame]]:
+        """The standings as they stood after every series, first to last: [(the series, standings())]."""
+        key = ("by", mode)
+        if key not in self._cache:
+            S = self.series.sort_values(["date", "series_no"], kind="stable")
+            out, seen = [], set()
+            for s in S.to_dict("records"):
+                seen.add(s["_id"])
+                out.append((s, self.standings(mode, seen)))
+            self._cache[key] = out
+        return self._cache[key]
+
+    def standings(self, mode: str | None = None, only: set | None = None) -> pd.DataFrame:
+        """Every player's totals and averages, over everything or one mode. only: just these series."""
         d = self.scope(mode)
+        if only is not None and not d.empty:
+            d = d[d["series_id"].isin(only)]
         if d.empty:
             return pd.DataFrame()
         g = d.groupby("player")
@@ -136,7 +162,7 @@ class Engine:
             t["hjp"] = t["hjp"].fillna(t["dk"].fillna(0) + t["rp"].fillna(0)).where(t[["hjp", "dk", "rp"]].notna().any(axis=1))
         fin = self.finishing_frame()
         if len(fin):
-            f = fin if mode in (None, "ALL") else fin[fin["mode"] == mode]
+            f = fin[fin.index.isin(d.index)]
             t["fin"] = f.groupby("player").fin.mean()
         return t
 
@@ -175,5 +201,5 @@ class Engine:
     def ratings(self):
         if "ratings" not in self._cache:
             from cbl.stats import profile as pf
-            self._cache["ratings"] = pf.ratings(self.pm, self.players)
+            self._cache["ratings"] = pf.ratings(self.pm, self.players, self.prior)
         return self._cache["ratings"]

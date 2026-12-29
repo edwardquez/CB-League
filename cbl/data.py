@@ -6,7 +6,7 @@ import datetime as dt
 import pandas as pd
 import streamlit as st
 
-from cbl.db import COLLECTIONS, T_COLLECTIONS, get_db
+from cbl.db import COLLECTIONS, T_COLLECTIONS, VOD_COLLECTIONS, get_db
 from cbl.engine import Engine
 
 
@@ -26,9 +26,35 @@ def _load_tdocs_cached() -> dict:
 # The Scorekeeper and Tournaments pages can run against a private in-memory copy of the data (mongomock)
 # that lives only in this browser session. Reads and writes on those pages then go to that copy, so test
 # series and test brackets never reach MongoDB, and every other page keeps showing the real data.
+# The Film Room can read that copy too (see practice_here), so VOD results attached in practice show there.
+def _page_hash() -> str | None:
+    """The page this run is drawing (Streamlit's id for it), or None outside a page run."""
+    try:
+        from streamlit.runtime.scriptrunner import get_script_run_ctx
+        ctx = get_script_run_ctx()
+        return getattr(ctx, "page_script_hash", None) if ctx else None
+    except Exception:
+        return None
+
+
+def practice_here() -> bool:
+    """Called at the top of a read-only page (the Film Room): while practice mode is on, this page reads the
+    practice copy instead of the real data. Only the page that calls it is affected. Returns True if it's on."""
+    ss = st.session_state
+    h = _page_hash()
+    if h:
+        ss.setdefault("_practice_pages", set()).add(h)
+    return practice_db() is not None
+
+
 def practice_db():
     ss = st.session_state
-    if ss.get("practice") and ss.get("_on_scorekeeper") and "practice_db" in ss:
+    if not (ss.get("practice") and "practice_db" in ss):
+        return None
+    if ss.get("_on_scorekeeper"):
+        return ss["practice_db"]
+    h = _page_hash()
+    if h and h in ss.get("_practice_pages", ()):
         return ss["practice_db"]
     return None
 
@@ -37,8 +63,8 @@ def start_practice() -> None:
     import copy
     import mongomock
     sandbox = mongomock.MongoClient()["practice"]
-    real = {**_load_docs_cached(), **_load_tdocs_cached()}
-    for name in COLLECTIONS + T_COLLECTIONS:
+    real = {**_load_docs_cached(), **_load_tdocs_cached(), **{name: list(get_db()[name].find()) for name in VOD_COLLECTIONS}}
+    for name in COLLECTIONS + T_COLLECTIONS + VOD_COLLECTIONS:
         if real.get(name):
             sandbox[name].insert_many(copy.deepcopy(real[name]))
     st.session_state["practice_db"] = sandbox
@@ -95,6 +121,10 @@ def refresh() -> None:
         return
     _load_docs_cached.clear()
     _load_tdocs_cached.clear()
+    _vod_index_cached.clear()
+    _vod_cached.clear()
+    _minimap_cached.clear()
+    _vod_links_cached.clear()
     _rev()["n"] += 1
 
 
@@ -213,7 +243,8 @@ def save_map(series: dict, mode: str, map_name: str, score_a: int, score_b: int,
 
 
 def delete_map(match_id: str) -> None:
-    db = _db(); db.matches.delete_one({"_id": match_id}); db.player_matches.delete_many({"match_id": match_id}); refresh()
+    db = _db(); db.matches.delete_one({"_id": match_id}); db.player_matches.delete_many({"match_id": match_id})
+    db.vods.delete_one({"_id": match_id}); refresh()
 
 
 def save_title(doc: dict, log_text: str) -> None:
@@ -259,6 +290,7 @@ def delete_tournament(tid: str) -> None:
     db = _db()
     db.tournaments.delete_one({"_id": tid}); db.t_matches.delete_many({"tournament_id": tid})
     db.t_player_matches.delete_many({"tournament_id": tid})
+    db.vods.delete_many({"tournament_id": tid})
     refresh()
 
 
@@ -292,7 +324,8 @@ def save_tmap(t: dict, bmatch: str, team_a: str, team_b: str, mode: str, map_nam
 
 
 def delete_tmap(map_id: str) -> None:
-    db = _db(); db.t_matches.delete_one({"_id": map_id}); db.t_player_matches.delete_many({"map_id": map_id}); refresh()
+    db = _db(); db.t_matches.delete_one({"_id": map_id}); db.t_player_matches.delete_many({"map_id": map_id})
+    db.vods.delete_one({"_id": map_id}); refresh()
 
 
 def clear_tmatch(tid: str, bmatch: str) -> None:
@@ -300,5 +333,148 @@ def clear_tmatch(tid: str, bmatch: str) -> None:
     db = _db()
     db.t_matches.delete_many({"tournament_id": tid, "bmatch": bmatch})
     db.t_player_matches.delete_many({"tournament_id": tid, "bmatch": bmatch})
+    db.vods.delete_many({"tournament_id": tid, "bmatch": bmatch})
     db.tournaments.update_one({"_id": tid}, {"$unset": {f"manual.{bmatch}": ""}})
     refresh()
+
+# ---------------------------------------------------------------- VOD results
+# Detail on top of a saved map (cbl/vod_store.py). Kept out of load_docs(), so every other page loads as fast as before:
+# the index is small (no results), and one map's results are fetched only when something shows them.
+@st.cache_data(ttl=600, show_spinner=False)
+def _vod_index_cached() -> list[dict]:
+    return list(get_db().vods.find({}, {"data": 0}))
+
+
+@st.cache_data(ttl=600, show_spinner=False, max_entries=64)
+def _vod_cached(map_id: str) -> dict | None:
+    return get_db().vods.find_one({"_id": map_id})
+
+
+@st.cache_data(ttl=3600, show_spinner=False, max_entries=32)
+def _minimap_cached(key: str) -> dict | None:
+    return get_db().vod_minimaps.find_one({"_id": key})
+
+
+@st.cache_data(ttl=600, show_spinner=False)
+def _vod_links_cached() -> dict:
+    return {d["_id"]: d.get("url") for d in get_db().vod_links.find()}
+
+
+def vod_links() -> dict:
+    """Each map's overlay video (scripts/vod_render.py), as a YouTube link: {map id: link}."""
+    pdb = practice_db()
+    return {d["_id"]: d.get("url") for d in pdb.vod_links.find()} if pdb is not None else _vod_links_cached()
+
+
+def save_vod_link(key: str, url: str | None) -> None:
+    """Save (or, with no link, remove) a map's overlay video link (key: the map's id)."""
+    db = _db()
+    if url:
+        db.vod_links.replace_one({"_id": key}, {"_id": key, "url": url.strip(), "updated": dt.datetime.now().isoformat(timespec="seconds")}, upsert=True)
+    else:
+        db.vod_links.delete_one({"_id": key})
+    refresh()
+
+
+def vod_index() -> list[dict]:
+    """Every attached VOD, without its results: which maps have one, who played, the verdict."""
+    pdb = practice_db()
+    return list(pdb.vods.find({}, {"data": 0})) if pdb is not None else _vod_index_cached()
+
+
+def vod(map_id: str) -> dict | None:
+    """One map's VOD results, or None."""
+    pdb = practice_db()
+    return pdb.vods.find_one({"_id": map_id}) if pdb is not None else _vod_cached(map_id)
+
+
+def vod_minimap(name: str, mode: str) -> dict | None:
+    """One map's minimap picture in one mode (pictures are kept per map and mode, see vod_store.pic_id)."""
+    from cbl.vod_store import pic_id
+    key = pic_id(name, mode)
+    pdb = practice_db()
+    return pdb.vod_minimaps.find_one({"_id": key}) if pdb is not None else _minimap_cached(key)
+
+
+def save_vod(doc: dict, minimap: dict | None) -> None:
+    """Attach (or replace) one map's VOD results. The saved map and its stats are not touched."""
+    db = _db()
+    db.vods.replace_one({"_id": doc["_id"]}, doc, upsert=True)
+    if minimap:                     # a newer picture replaces the one kept, unless that one was made the cleaner way
+        old = db.vod_minimaps.find_one({"_id": minimap["_id"]}, {"v": 1})
+        if not old or (minimap.get("v") or 1) >= (old.get("v") or 1):
+            db.vod_minimaps.replace_one({"_id": minimap["_id"]}, minimap, upsert=True)
+    refresh()
+
+
+def update_vod(map_id: str, fields: dict) -> None:
+    """Change an attached VOD: its away time (a player AFK or gone), its verdict once gaps are accepted. Only the VOD
+    changes here; a saved map's numbers change only through fix_saved_stats."""
+    _db().vods.update_one({"_id": map_id}, {"$set": fields}); refresh()
+
+
+def refresh_vods(ups: dict) -> None:
+    """Newer workings-out of recordings already attached (ups: {map id: upload}): their detail is replaced, and who is who, the
+    away time and the check stay as they were settled."""
+    from cbl.vod_store import data_check
+    db = _db()
+    for map_id, up in ups.items():
+        db.vods.update_one({"_id": map_id}, {"$set": {"data": {k: v for k, v in up.items() if k != "minimap"}, "reader": up.get("reader"), "seconds": up.get("seconds"),
+                                                      "data_check": data_check(up)}})
+    refresh()
+
+
+def save_vod_away(map_id: str, away: list[dict]) -> None:
+    update_vod(map_id, {"away": away})
+
+
+def fix_saved_stats(target: dict, fixes: dict) -> None:
+    """Correct numbers on a saved map (fixes: {(player, stat): value}) from the VOD check, when the saved scoreboard was
+    the one that was wrong. target: a vod_targets() row (league or tournament map)."""
+    if not fixes:
+        return
+    db = _db()
+    coll, key = (db.player_matches, "match_id") if target.get("kind") != "tournament" else (db.t_player_matches, "map_id")
+    for (p, stat), v in fixes.items():
+        coll.update_one({key: target["id"], "player": p}, {"$set": {stat: v}})
+    refresh()
+
+
+def delete_vod(map_id: str) -> None:
+    _db().vods.delete_one({"_id": map_id}); refresh()
+
+
+def vod_targets() -> list[dict]:
+    """Every saved map a VOD could be attached to, league and tournament, with its player rows:
+    [{id, kind, label, sub, date, title, series_id | tournament_id, bmatch, mode, map, score_a, score_b, rows}]."""
+    d, td = load_docs(), load_tdocs()
+    ts = titles()
+    series = {s["_id"]: s for s in d["series"]}
+    by_match: dict = {}
+    for r in d["player_matches"]:
+        by_match.setdefault(r["match_id"], []).append(r)
+    out = []
+    for m in d["matches"]:
+        s = series.get(m["series_id"], {})
+        out.append({"id": m["_id"], "kind": "league", "title": m.get("title"), "series_id": m["series_id"], "mode": m["mode"],
+                    "map": m["map"], "score_a": m["score_a"], "score_b": m["score_b"], "date": s.get("date"),
+                    "label": f"{ts.get(m.get('title'), {}).get('short', m.get('title'))} Series {s.get('series_no', '?')} · Map {m['map_no']}",
+                    "short": f"Series {s.get('series_no', '?')} · Map {m['map_no']}",
+                    "team_a": " · ".join(s.get("team_a", [])), "team_b": " · ".join(s.get("team_b", [])),
+                    "rows": by_match.get(m["_id"], [])})
+    tours = {t["_id"]: t for t in td["tournaments"]}
+    by_tmap: dict = {}
+    for r in td["t_player_matches"]:
+        by_tmap.setdefault(r["map_id"], []).append(r)
+    for m in td["t_matches"]:
+        t = tours.get(m["tournament_id"], {})
+        tnames = {tm["id"]: tm.get("name") for tm in t.get("teams", [])}
+        labs = [x.get("label") or x["id"] for x in t.get("matches", [])]            # "Winners Final"; two of a name are numbered
+        k_ = next((i for i, x in enumerate(t.get("matches", [])) if x["id"] == m["bmatch"]), None)
+        mname = m["bmatch"] if k_ is None else labs[k_] + (f", Match {labs[:k_ + 1].count(labs[k_])}" if labs.count(labs[k_]) > 1 else "")
+        out.append({"id": m["_id"], "kind": "tournament", "title": m.get("title"), "tournament_id": m["tournament_id"],
+                    "bmatch": m["bmatch"], "mode": m["mode"], "map": m["map"], "score_a": m["score_a"], "score_b": m["score_b"],
+                    "date": m.get("date") or t.get("date"), "label": f"{t.get('name', 'Tournament')} · {mname} · Map {m['map_no']}",
+                    "team_a": tnames.get(m.get("team_a"), "Team A"), "team_b": tnames.get(m.get("team_b"), "Team B"),
+                    "rows": by_tmap.get(m["_id"], [])})
+    return out

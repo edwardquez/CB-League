@@ -19,3 +19,4 @@ Thumbs.db
 # league data copies with private notes: the live app reads MongoDB, these are only for local preview / migration
 data/source/
 data/bo7_seed.json
+static/wrapped/

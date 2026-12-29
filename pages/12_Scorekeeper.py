@@ -1,15 +1,20 @@
 """Scorekeeper: password-protected data entry (with the optional map veto), players and Season Settings.
 
 Layout: a step rail (Set Up, Maps, Done), a working column, and a live series slip beside it that follows the series
-from setup to the final score. League Admin (players, Season Settings, backup) sits under Set Up as tabs.
+from setup to the final score. League Admin (players, Season Settings, VOD Results, backup) sits under Set Up as tabs.
+VOD Results attaches a VOD reader's results (scripts/vod_read.py) to a map that's already saved; see cbl/vod_store.py.
 """
 from __future__ import annotations
 
 import copy
 import datetime as dt
 import difflib
+import hashlib
 import hmac
+import json
 import random
+import re
+from pathlib import Path
 from html import escape
 
 import pandas as pd
@@ -17,8 +22,10 @@ import streamlit as st
 
 from cbl import data
 from cbl import veto as V
+from cbl import vod_store as VS
 from cbl.db import is_preview
-from cbl.ui import map_entry as me, page, styles as ui
+from cbl.stats import profile as pf
+from cbl.ui import film_kit, map_entry as me, page, styles as ui
 
 page.start("Scorekeeper")
 ss = st.session_state
@@ -29,8 +36,7 @@ CONV = {"HP": [("hill_sec_per_kill", "Hill time: seconds per kill")],
         "SND": [("plant", "Plant (kills)"), ("fb_margin", "First-blood margin (kills)")],
         "OVL": [("overload", "Overload (kills)"), ("carrier_kill", "Carrier kill (extra kills)"), ("kill_as_carrier", "Kill as carrier (kills)")],
         "HJ": [("dunk", "Dunk (kills)"), ("remote_plant", "Remote plant (kills)"), ("interception", "Interception (kills)")]}
-RSCALE = 130          # rating points per 10x odds, as on the Matchup Preview
-CLOSE = 0.53          # a side rated under this is too close to call: flip a coin instead
+CLOSE = 0.51          # a side rated under this is too close to call: flip a coin instead
 
 ui.html(f"""<style>
 /* Streamlit greys out the page while a tap is processed; on quick taps that reads as a stutter, so keep it at full strength */
@@ -199,7 +205,7 @@ if not ss.get("sk_auth") and not PRACTICE:
                 "of the data: set up a series, enter maps, end it, even change Season Settings. Nothing is saved to the database, "
                 "and the copy is thrown away when you leave.</p></div>")
         st.button("Try Practice Mode", width="stretch", on_click=cb_practice, args=(True,))
-    st.stop()
+    page.stop()
 
 if PRACTICE:
     c1, c2 = st.columns([3, 1], vertical_alignment="center")
@@ -264,6 +270,7 @@ sid = ss.get("sk_sid")
 if sid and not series_doc(sid):
     sid = ss.sk_sid = None; ss.sk_step = "setup"
 step = ss.sk_step
+ui.screen("sk_step", f"{step}|{ss.get('sk_sid')}")
 idx = {"setup": 0, "maps": 1, "done": 2}[step]
 rail = "".join(f"<li class='sk-rs {'done' if i < idx or step == 'done' and i == 2 else 'cur' if i == idx else ''}'>"
                f"<span class='sk-dot'>{'&#10003;' if i < idx or (step == 'done' and i == 2) else i + 1}</span><span class='sk-rl'>{l}</span></li>"
@@ -280,7 +287,7 @@ def favoured(A, B, title):
         if not e.empty:
             R.update(e.ratings()[0])
     avg = lambda t: sum(R.get(p, 1500) for p in t) / max(len(t), 1)  # noqa: E731
-    pa = 1 / (1 + 10 ** ((avg(B) - avg(A)) / RSCALE))
+    pa = pf.chance(avg(A), avg(B))
     side, p = ("A", pa) if pa >= 0.5 else ("B", 1 - pa)
     return side, p, p < CLOSE
 
@@ -549,7 +556,7 @@ def veto_ui(S, tcfg):
             ui.html("<div class='vt-prompt'>Who Goes First?</div><p class='vt-note' style='margin-top:4px'>The Higher-Rated Side, or the Coin Flip "
                     "Winner, Chooses Team A or Team B.</p>")
             with st.container(key="skfull_vthow"):
-                how = st.segmented_control("How", ["rating", "coin"], default=VT["how"], key="vt_how", label_visibility="collapsed",
+                how = st.segmented_control("How", ["rating", "coin"], default=VT["how"], required=True, key="vt_how", label_visibility="collapsed",
                                            format_func={"rating": "By Rating", "coin": "Coin Flip"}.get) or VT["how"]
             if how != VT["how"]:
                 VT.update(how=how, first=None, choices=[]); st.rerun(scope="fragment")
@@ -699,15 +706,464 @@ def plan_rows(X, tcfg, first):
 # ---------------------------------------------------------------- league admin: players, Season Settings, backup
 def admin():
     ui.html("<div style='height:56px'></div><div role='heading' aria-level='2' class='sk-h' style='font-size:26px'>League Admin</div><div style='height:8px'></div>")
-    tab = ui.tabs("sk_admin", ["players", "settings", "backup"], {"players": "Players", "settings": "Season Settings", "backup": "Backup"})
+    film_kit.land_here("sk_admin_top", bool(ss.pop("_sk_land", False)))          # (sent here by a tournament's Add VOD)
+    tab = ui.tabs("sk_admin", ["players", "settings", "vod", "backup"],
+                  {"players": "Players", "settings": "Season Settings", "vod": "VOD Results", "backup": "Backup"})
     ui.html("<div style='height:8px'></div>")
     if tab == "players":
         roster()
     elif tab == "settings":
         settings()
+    elif tab == "vod":
+        vod_admin()
     else:
         ui.html(f"<p style='font-size:14px; line-height:1.55; margin:0 0 14px; max-width:520px'>Every series, map and player stat in one CSV, for safekeeping or a spreadsheet.</p>")
         st.download_button("Download Full Backup (CSV)", data.backup_csv(), f"cb_league_backup_{dt.date.today().isoformat()}.csv", "text/csv")
+
+
+def _short_date(d):
+    try:
+        t = pd.Timestamp(d)
+        return f"{t.strftime('%b')} {t.day}"
+    except Exception:
+        return ""
+
+
+def _vval(stat, v):
+    return "—" if v is None else ui.mmss(v) if stat == "hill_time" else str(v)
+
+
+def vod_admin():
+    """Attach a VOD's results (the _upload.json from scripts/vod_read.py) to a map that's already saved."""
+    ui.html(f"<p style='font-size:14px; line-height:1.55; margin:0 0 14px; max-width:620px'>Attach the <b data-sc style='font-weight:600'>_upload.json</b> "
+            "file the VOD reader writes beside the video. The saved map and its stats stay exactly as they are: the VOD only adds "
+            "detail on top (who killed whom and when, hill time over the map, Hijack carries and plants, minimap spots).</p>")
+    flash = ss.pop("sk_vod_flash", None)
+    if flash:
+        st.success(flash)
+    up_file = st.file_uploader("VOD Results File", type=["json"], key=f"sk_vod_up_{ss.get('sk_vod_n', 0)}", label_visibility="collapsed")
+    targets = data.vod_targets()
+    by_id = {m["id"]: m for m in targets}
+    attached = {v["_id"]: v for v in data.vod_index()}
+    if up_file is not None:
+        vod_attach(up_file, targets, attached)
+    vod_list(attached, by_id)
+    vod_refresh(attached, by_id)
+    vod_how_it_works()
+
+
+def vod_refresh(attached, by_id):
+    """Newer results for recordings already attached, all at once: matched by their video, nothing to settle again."""
+    if not attached:
+        return
+    with st.expander("Refresh Attached VODs"):
+        ui.html("<p style='font-size:14px; line-height:1.55; margin:0 0 12px; max-width:620px'>For when the VOD reader gets better: drop in the rebuilt "
+                "<b data-sc style='font-weight:600'>_upload.json</b> files, all together. Each one replaces its recording's detail. Who is who, away time and the saved stats stay as they are.</p>")
+        files = st.file_uploader("Rebuilt Results", type=["json"], accept_multiple_files=True, key=f"sk_vod_re_{ss.get('sk_vod_rn', 0)}", label_visibility="collapsed")
+        if not files:
+            return
+        got, rows = {}, []
+        by_video = {}
+        for v in attached.values():
+            by_video.setdefault((v.get("video"), v.get("mode")), []).append(v["_id"])
+        for f in files:
+            try:
+                d = json.loads(f.getvalue().decode("utf-8")); up = VS.slim(d) if VS.is_results(d) else None
+            except Exception:
+                up = None
+            if up is None:
+                rows.append((f.name, "Not a VOD results file")); continue
+            hit, was = next(((i, d.get("data") or {}) for i in by_video.get((up.get("video"), up.get("mode")), []) if VS.same_reading(up, d := data.vod(i) or {})), (None, {}))
+            if hit is None:
+                rows.append((f.name, "Not Attached Yet: Use the Upload Box")); continue
+            now, m = attached[hit].get("reader") or "", by_id.get(hit, {})
+            if str(up.get("reader") or "") < now:
+                rows.append((f.name, "Older than the one attached")); continue
+            less = VS.loses(up, was) or (VS.loses(up, got[hit]) if hit in got else None)
+            if less:
+                rows.append((f.name, f"Skipped: an older copy with {less}")); continue
+            name = f"{m.get('label') or hit} · {m.get('map') or up.get('map')}"
+            if hit in got:                                    # two copies of one map dropped together: the fuller one counts
+                rows = [r for r in rows if r[0] != name]
+            got[hit] = up
+            rows.append((name, "Up to date already" if str(up.get("reader") or "") == now and VS.detail(up) <= VS.detail(was) else "Ready"))
+        ui.html(ui.table([("Recording", "left"), ("", "left")], [[{"v": escape(a), "w": 500}, b] for a, b in rows], min_width=0))
+        ui.html("<div style='height:10px'></div>")
+        if st.button(f"Refresh {len(got)} Recording{'s' if len(got) != 1 else ''}", type="primary", disabled=not got, key="sk_vod_re_go"):
+            data.refresh_vods(got)
+            ss["sk_vod_flash"] = f"{len(got)} recording{'s' if len(got) != 1 else ''} refreshed."
+            ss["sk_vod_rn"] = ss.get("sk_vod_rn", 0) + 1
+            st.rerun()
+
+
+BAD_FILE = ("That file isn't a VOD results file. Use the <b data-sc style='font-weight:600'>_upload.json</b> (or "
+            "<span data-sc>_events.json</span>) from the <span data-sc>vod_results</span> folder beside the video.")
+
+
+def vod_attach(up_file, targets, attached):
+    raw = up_file.getvalue()
+    digest = hashlib.sha1(raw).hexdigest()[:8]
+    box = lambda t: ui.html(f"<div style='margin-top:8px; padding:10px 12px; border-left:3px solid {ui.RUST}; font-size:14px'>{t}</div>")  # noqa: E731
+    try:
+        d = json.loads(raw.decode("utf-8"))
+    except Exception:
+        box(BAD_FILE)
+        return
+    if not VS.is_results(d):
+        box(BAD_FILE)
+        return
+    up = VS.slim(d)
+    probs = VS.problems(up)
+    if probs:
+        box(" ".join(probs))
+        return
+    mode = up["mode"]
+    n_a = sum(1 for s_ in up["players"] if s_[0] == "A"); n_b = len(up["players"]) - n_a
+    own = up.get("checks") or []
+    own_ok = sum(1 for c in own if c.get("ok"))
+    read = (f"Read {own_ok} of {len(own)} numbers right against its own end-of-map scoreboard" if up.get("board_read")
+            else "The end-of-map scoreboard wasn't in the video")
+    sa, sb = VS.alpha_score(up)
+    ui.html(f"<div style='margin-top:10px; font-size:15px'><b style='font-weight:600'>{VS.MODES[mode]} on {escape(up.get('map') or '?')}</b>"
+            f" · Alpha {'?' if sa is None else sa} – {'?' if sb is None else sb} Bravo · {n_a}v{n_b}"
+            f"{' · ' + ui.mmss(up['seconds']) + ' of video' if up.get('seconds') else ''}</div>"
+            f"<div style='font-size:13px; color:{ui.MUTED}; margin-top:2px'>{read}{' · <span data-sc>' + escape(up['video']) + '</span>' if up.get('video') else ''}</div>")
+    dc = VS.data_check(up)
+    if dc:
+        ui.html(ui.note(_check_text(dc), 2, 13))
+        if dc["bad"]:
+            box("Worth a look before attaching: " + "; ".join(f"<b style='font-weight:600'>{escape(c['name'])}</b> ({escape(c['got'])})" for c in dc["bad"])
+                + ". The report beside the video says where.")
+    cands = VS.candidates(up, targets)[:12]
+    if not cands:
+        ui.html(ui.empty_box(f"No Saved {VS.MODES[mode]} Map Yet", "Save the map first (in the Scorekeeper, from its end-of-map screenshot), then attach its VOD here.", 16))
+        return
+    ui.html(ui.label("Which Saved Map Is This?", margin_top=18))
+
+    def fmt(i):
+        m = cands[i]
+        tail = " · Has a VOD" if m["id"] in attached else ""
+        return f"{m['label']} · {m['map']} · {m['score_a']}–{m['score_b']} · {_short_date(m.get('date'))}{tail}"
+    pick = st.selectbox("Saved map", list(range(len(cands))), format_func=fmt, key=f"sk_vod_map_{digest}", label_visibility="collapsed")
+    m = cands[pick]
+    ui.html(ui.note("Best match first: the same mode, then the map, the final score and the players' numbers.", 4, 12))
+    if m["id"] in attached:
+        ui.html(ui.note(f"This map already has VOD results (attached {_short_date(attached[m['id']].get('uploaded'))}). Attaching replaces them.", 6, 13))
+
+    # who is who
+    ui.html(ui.label("Who Is Who", margin_top=18) + ui.note("Matched by the scoreboard numbers, then by gamertag.", 0, 12))
+    rows = m["rows"]
+    side_of = {r["player"]: r["team"] for r in rows}
+    tags = {p["_id"]: [g["tag"] for g in p.get("gamertags", []) if g.get("tag")] for p in docs()["players"]}
+    guess, _ = VS.assign(up, rows, {p: tags.get(p, []) for p in side_of})
+    opts = ["—"] + [r["player"] for r in sorted(rows, key=lambda r: (r["team"], r["player"]))]
+    team_name = {"A": m.get("team_a") or "Team A", "B": m.get("team_b") or "Team B"}
+    picks = {}
+    for s_ in sorted(up["players"], key=lambda x: (x[0], int(x[1:]))):
+        live = (up.get("final_live") or {}).get(s_, {})
+        key = f"sk_vod_as_{digest}_{m['id']}_{s_}"
+        if key not in ss:
+            ss[key] = guess.get(s_) or "—"
+        a1, a2 = st.columns([3, 2], vertical_alignment="center")
+        with a1:
+            ui.html(f"<div style='display:flex; gap:10px; align-items:center; font-size:14px'>{ui.swatch(ui.BLUE if s_[0] == 'A' else ui.RUST, 4, 30)}"
+                    f"<div><div data-sc style='font-weight:500'>{escape(up['players'][s_] or '(Name Not Read)')}</div>"
+                    f"<div style='font-size:12px; color:{ui.MUTED}'>{'Alpha' if s_[0] == 'A' else 'Bravo'} {s_[1]} · "
+                    f"{live.get('kills', '?')}/{live.get('deaths', '?')}</div></div></div>")
+        with a2:
+            pk = st.selectbox(f"Player for {s_}", opts, key=key, label_visibility="collapsed",
+                              format_func=lambda x: "No One" if x == "—" else f"{x} ({team_name[side_of[x]]})")
+        picks[s_] = None if pk == "—" else pk
+    chosen = [p for p in picks.values() if p]
+    dup = sorted({p for p in chosen if chosen.count(p) > 1})
+    a_sides = {side_of[p] for s_, p in picks.items() if p and s_[0] == "A"}
+    b_sides = {side_of[p] for s_, p in picks.items() if p and s_[0] == "B"}
+    problem = None
+    if dup:
+        problem = f"{', '.join(dup)} {'is' if len(dup) == 1 else 'are'} picked twice."
+    elif len(a_sides) > 1 or len(b_sides) > 1 or a_sides & b_sides:
+        problem = "Alpha's players should all be from one team, and Bravo's all from the other."
+    if problem:
+        ui.html(ui.note(problem, 8, 12))
+        return
+    alpha = next(iter(a_sides)) if a_sides else ("B" if "A" in b_sides else "A")
+    slot_player = {s_: p for s_, p in picks.items() if p}
+
+    # the check
+    fixes, accepted, cmp_ = vod_check(f"sk_vod_ck_{digest}_{m['id']}", up, slot_player, alpha, m)
+    away, away_bad = away_editor(f"sk_vod_away_{digest}_{m['id']}", up, slot_player, VS.away_guess(up))
+    ok_hold = True
+    if cmp_["verdict"] == "hold" and not accepted:
+        ok_hold = st.checkbox("Attach anyway: I've checked it's the right map and the right players.", key=f"sk_vod_ack_{digest}_{m['id']}")
+    if st.button("Attach VOD Results", type="primary", disabled=not ok_hold or not slot_player or away_bad, key=f"sk_vod_go_{digest}"):
+        data.fix_saved_stats(m, fixes)
+        doc, pic = VS.to_doc(up, VS.apply_fixes(m, fixes), slot_player, alpha, cmp_, dt.datetime.now().isoformat(timespec="seconds"), away, accepted)
+        data.save_vod(doc, pic)
+        ss["sk_vod_flash"] = f"VOD results attached to {m['label']} ({m['map']})." + (f" Saved map corrected: {_fix_text(fixes)}." if fixes else "")
+        ss["sk_vod_n"] = ss.get("sk_vod_n", 0) + 1
+        st.rerun()
+
+
+def _check_text(dc):
+    """The reader's Data Check in a few words."""
+    return (f"Data Check: all {dc['n']} passed" if not dc["bad"] else f"Data Check: look at {', '.join(c['name'] for c in dc['bad'])}")
+
+
+def _fix_text(fixes):
+    return "; ".join(f"{p} {VS.STAT_LABEL.get(stat, stat).lower()} {_vval(stat, v)}" for (p, stat), v in fixes.items())
+
+
+def _parse_stat(stat, txt):
+    """A typed value for a saved stat: m:ss (or seconds) for hill time, a whole number otherwise. None if it isn't one."""
+    if stat == "hill_time":
+        v = VS.parse_mmss(txt)
+        return None if v is None else int(round(v))
+    t = str(txt or "").strip()
+    return int(t) if t.isdigit() else None
+
+
+def vod_check(key, up, slot_player, alpha, m):
+    """The video's numbers against the saved map, with a way to settle each gap: keep the saved number, take the
+    video's, or type the right one (it corrects the saved map when the VOD is saved). When gaps are left and the saved
+    numbers are right, they can be accepted, so the VOD counts as matching. Returns (fixes, accepted, the check)."""
+    first = VS.compare(up, slot_player, alpha, m)
+    fixes = {}
+    if first["gaps"]:
+        ui.html(ui.label("Settle the Gaps", margin_top=20)
+                + ui.note("For each number that doesn't match: keep the saved scoreboard's, take the video's, or type the right one. "
+                          "A changed number corrects the saved map when you save.", 0, 12))
+    for g in first["gaps"]:
+        k = f"{key}_{g['player']}_{g['stat']}"
+        c1, c2, c3 = st.columns([2.2, 1.8, 1], vertical_alignment="center")
+        with c1:
+            ui.html(f"<div style='font-size:14px'><b style='font-weight:600'>{escape(g['player'])}</b> · {VS.STAT_LABEL.get(g['stat'], g['stat'])}"
+                    f"<div style='font-size:12px; color:{ui.MUTED}'>Video {_vval(g['stat'], g['video'])} · Saved {_vval(g['stat'], g['saved'])}</div></div>")
+        opts = ["keep"] + (["video"] if g["video"] is not None else []) + ["type"]
+        with c2:
+            how = st.selectbox("Use", opts, key=k, label_visibility="collapsed",
+                               format_func={"keep": f"Keep Saved ({_vval(g['stat'], g['saved'])})",
+                                            "video": f"Use the Video's ({_vval(g['stat'], g['video'])})", "type": "Type the Right One"}.get)
+        v = None
+        if how == "video":
+            v = g["video"]
+        elif how == "type":
+            with c3:
+                txt = st.text_input("Value", key=k + "_v", placeholder="m:ss" if g["stat"] == "hill_time" else "0", label_visibility="collapsed")
+            v = _parse_stat(g["stat"], txt)
+            if txt and v is None:
+                ui.html(ui.note("Use m:ss for hill time (2:14) and whole numbers for the rest.", 2, 12))
+        if v is not None and v != g["saved"]:
+            fixes[(g["player"], g["stat"])] = v
+    cmp_ = VS.compare(up, slot_player, alpha, VS.apply_fixes(m, fixes)) if fixes else first
+    accepted = False
+    if cmp_["gaps"] and not cmp_["header"]:
+        accepted = st.checkbox("The saved scoreboard is right: mark it as matching (the video just missed these)", key=f"{key}_acc")
+    title_, body = VS.VERDICT["match" if accepted else cmp_["verdict"]]
+    if accepted:
+        body = "The gaps left are the video's, not the scoreboard's: it counts as matching, and the saved numbers stay."
+    col = {"match": ui.BLUE, "small": ui.STEEL, "hold": ui.RUST}["match" if accepted else cmp_["verdict"]]
+    extra = "".join(f"<li>{escape(h)}</li>" for h in cmp_["header"])
+    ui.html(f"<div class='cb-fig' style='margin-top:16px; padding:14px 16px; background:{ui.PANEL}; border:1px solid {ui.RULE}; box-shadow:inset 3px 0 0 {col}'>"
+            f"<div style='font-size:17px; font-weight:600'>{title_}</div><p style='margin:4px 0 0; font-size:14px; line-height:1.5; color:{ui.SLATE}'>{body}</p>"
+            + (f"<ul style='margin:8px 0 0; padding-left:18px; font-size:14px; line-height:1.5'>{extra}</ul>" if extra else "")
+            + (f"<p style='margin:6px 0 0; font-size:13px; color:{ui.MUTED}'>Saved map corrected on save: {escape(_fix_text(fixes))}.</p>" if fixes else "") + "</div>")
+    if cmp_["rows"]:
+        body_rows = [[{"v": escape(r["player"]), "w": 500}, VS.STAT_LABEL.get(r["stat"], r["stat"]),
+                      {"v": _vval(r["stat"], r["video"]), "bg": "transparent" if r["ok"] else ui.HL},
+                      _vval(r["stat"], r["saved"])] for r in cmp_["rows"]]
+        with st.expander(f"See Every Check ({len(cmp_['rows'])})"):
+            ui.html(ui.table([("Player", "left"), ("Stat", "left"), ("Video", "right"), ("Saved", "right")], body_rows, min_width=420))
+    return fixes, accepted, cmp_
+
+
+def vod_list(attached, by_id):
+    ui.html(ui.label("Attached VODs", margin_top=32, rule=True))
+    if not attached:
+        ui.html(ui.note("None yet.", 8, 13))
+        return
+    tag = {"match": "Matches", "small": "Small Gaps", "hold": "Attached Anyway"}
+    links = data.vod_links()
+    for v in sorted(attached.values(), key=lambda v: v.get("uploaded") or "", reverse=True):
+        m = by_id.get(v["_id"], {})
+        gaps = v.get("gaps") or []
+        acc = v.get("accepted_gaps") or []
+        line2 = (f"{VS.MODES.get(v.get('mode'), v.get('mode'))} · {_short_date(m.get('date'))} · Attached {_short_date(v.get('uploaded'))}"
+                 + (" · Short-Handed" if v.get("away") else "")
+                 + (f" · {_check_text(v['data_check'])}" if v.get("data_check") else "")
+                 + (" · Missed " + ", ".join(f"{g['player']} {VS.STAT_LABEL.get(g['stat'], g['stat']).lower()} ({_vval(g['stat'], g['video'])} of {_vval(g['stat'], g['saved'])})" for g in gaps[:3]) if gaps else "")
+                 + (f" · {len(acc)} small gap{'s' if len(acc) != 1 else ''} accepted" if acc else ""))
+        with st.container(key=f"skvod_{v['_id']}"):
+            ui.html(f"<div style='min-width:0'><div style='font-size:15px; font-weight:500'>{escape(m.get('label', v['_id']))} · {escape(v.get('map') or '')}"
+                    f"{ui.tagbox(tag.get(v.get('verdict'), ''))}</div><div style='font-size:12px; color:{ui.MUTED}; margin-top:2px'>{escape(line2)}</div></div>")
+            with st.container(key=f"skvodb_{v['_id']}", horizontal=True, vertical_alignment="center", gap="small"):
+                has = bool(links.get(v["_id"]))
+                if st.button("VOD ✓" if has else "VOD", key=f"sk_vod_vid_{v['_id']}"):
+                    ss["sk_vod_vid"] = None if ss.get("sk_vod_vid") == v["_id"] else v["_id"]; ss["sk_vod_edit"] = None
+                if st.button("Edit", key=f"sk_vod_ed_{v['_id']}"):
+                    ss["sk_vod_edit"] = None if ss.get("sk_vod_edit") == v["_id"] else v["_id"]; ss["sk_vod_vid"] = None
+                if st.button("Remove", key=f"sk_vod_rm_{v['_id']}"):
+                    ss["sk_vod_confirm"] = v["_id"]
+        if ss.get("sk_vod_vid") == v["_id"]:
+            vod_video(v, m, links.get(v["_id"]))
+        if ss.get("sk_vod_edit") == v["_id"]:
+            vod_edit(v, m)
+        if ss.get("sk_vod_confirm") == v["_id"]:
+            st.warning(f"Remove the VOD results from {m.get('label', v['_id'])}? The saved map and its stats stay.")
+            a, b = st.columns(2)
+            if a.button("Yes, Remove", type="primary", key="sk_vod_rm_yes"):
+                data.delete_vod(v["_id"]); ss.pop("sk_vod_confirm", None); st.rerun()
+            if b.button("Keep It", key="sk_vod_rm_no"):
+                ss.pop("sk_vod_confirm", None); st.rerun()
+    # every entry's buttons are the same widths, so the rows line up whatever the labels say
+    ui.html(f"<style>[class*='st-key-skvod_'] {{ border-bottom: 1px solid {ui.RULE}; padding: 10px 0 12px; }}"
+            "[class*='st-key-skvodb_'] { margin-top: 6px; }"
+            "[class*='st-key-sk_vod_vid_'] button { width: 5.5rem; } [class*='st-key-sk_vod_ed_'] button { width: 5.5rem; }"
+            "[class*='st-key-sk_vod_rm_'] button { width: 6.5rem; }"
+            "@media (max-width: 640px) {"
+            " [class*='st-key-sk_vod_ed_'] button { width: 4.25rem; padding-left: 4px; padding-right: 4px; }"
+            " [class*='st-key-sk_vod_rm_'] button { width: 5.25rem; padding-left: 4px; padding-right: 4px; } }</style>")
+
+
+AWAY_HOW = list(VS.HOW)
+
+
+def away_editor(key: str, d: dict, slot_player: dict, start: list, saved: bool = False) -> tuple[list, bool]:
+    """Away time for one VOD: a player who went AFK or left the game. Starts from `start` (the reader's suggestions, or
+    what's saved); each row can be changed or removed, and rows added. Returns (entries for the VOD, any row unfinished)."""
+    names = {s_: p for s_, p in slot_player.items() if p}
+    slot_of = {p: s_ for s_, p in names.items()}
+    T = float(d.get("seconds") or 0)
+    spans = VS.round_spans(d) if d.get("mode") == "SND" else []
+    rk = f"{key}_rows"
+    if rk not in ss:
+        ss[rk] = [{"id": i, "slot": w["slot"], "t0": VS.mmss(w["t0"]), "t1": VS.mmss(w["t1"]), "how": w["how"]}
+                  for i, w in enumerate(start or []) if w.get("slot") in names]
+        ss[f"{key}_n"] = len(ss[rk])
+    rows = ss[rk]
+    ui.html(ui.label("Away Time", margin_top=22)
+            + ui.note("A player who went AFK or left the game. Their minimap spots in that time are left out of the Film Room's "
+                      "movement figures (heatmaps, routes, pace, spacing) and, in SnD, their own round numbers. Kills and deaths still "
+                      "count, and the map counts as played for everyone else (it's marked Short-Handed).", 0, 12)
+            + ui.note((("What's saved for this VOD. " if rows else "None saved for this VOD. ") if saved else
+                       "Suggested from the minimap: standing still for a minute or more, or gone from it. " if rows else
+                       "Nothing suggested: nobody stood still for a minute or more, or went missing from the minimap. ")
+                      + "Times are the video's (as in the report).", 4, 12))
+    out, bad = [], False
+    opts = sorted(slot_of, key=lambda p: (slot_of[p][0], p))
+    for r in list(rows):
+        rid = r["id"]
+        c1, c2, c3, c4, c5 = st.columns([1.3, 0.7, 0.7, 1, 0.6], vertical_alignment="bottom")
+        pk = f"{key}_{rid}_p"
+        if ss.get(pk) not in opts:                           # new row, or the players were re-picked above
+            ss[pk] = names.get(r["slot"]) if names.get(r["slot"]) in opts else (opts[0] if opts else None)
+        with c1:
+            pl = st.selectbox("Player", opts, key=pk)
+        with c2:
+            a = st.text_input("From", value=r["t0"], key=f"{key}_{rid}_a", placeholder="m:ss")
+        with c3:
+            b = st.text_input("To", value=r["t1"], key=f"{key}_{rid}_b", placeholder="m:ss")
+        with c4:
+            how = st.selectbox("Why", AWAY_HOW, index=AWAY_HOW.index(r["how"]) if r["how"] in AWAY_HOW else 0, key=f"{key}_{rid}_h",
+                               format_func=VS.HOW.get)
+        with c5:
+            if st.button("Remove", key=f"{key}_{rid}_x", width="stretch"):
+                ss[rk] = [x for x in rows if x["id"] != rid]; st.rerun()
+        t0, t1 = VS.parse_mmss(a), VS.parse_mmss(b)
+        if pl is None or t0 is None or t1 is None or t1 <= t0 or (T and t0 >= T):
+            bad = True
+            ui.html(ui.note("Use m:ss for both times (for example 1:20 to 5:56), with To after From.", 2, 12))
+            continue
+        t1 = min(t1, T) if T else t1
+        out.append({"slot": slot_of[pl], "t0": t0, "t1": t1, "how": how})
+        rs = VS.rounds_in(spans, t0, t1)
+        if spans:
+            ui.html(ui.note(f"{pl}: " + (f"round {rs[0]}" if len(rs) == 1 else f"rounds {rs[0]}–{rs[-1]}" if rs else "less than half of any round"), 2, 12))
+    if st.button("Add Away Time", key=f"{key}_add", type="tertiary", disabled=not opts):
+        n = ss.get(f"{key}_n", 0)
+        ss[rk] = rows + [{"id": n, "slot": slot_of[opts[0]], "t0": "", "t1": "", "how": "afk"}]
+        ss[f"{key}_n"] = n + 1; st.rerun()
+    return VS.clean_away(out, T or None), bad
+
+
+def vod_edit(v, m):
+    """One attached VOD: settle its gaps (keep the saved number, take the video's, or type the right one; or accept the
+    gaps), and its away time. Saving changes the VOD, and the saved map only where a number was corrected."""
+    full = data.vod(v["_id"]) or {}
+    if not m:
+        ui.html(ui.note("The saved map for this VOD isn't there any more.", 4, 12)); return
+    d = {**(full.get("data") or {}), "mode": full.get("mode"), "seconds": full.get("seconds") or (full.get("data") or {}).get("seconds")}
+    n_ = ss.get("sk_vod_ed_n", 0)
+    key = f"sk_vod_e_{v['_id']}_{n_}"
+    with st.container(key=f"skvoded_{v['_id']}"):
+        sp = v.get("players") or {}
+        fixes, accepted, cmp_ = vod_check(key + "_ck", d, sp, full.get("alpha", "A"), m)
+        if full.get("accepted") and not cmp_["gaps"] and not fixes:
+            ui.html(ui.note(f"Small gaps accepted earlier: {', '.join(g['player'] + ' ' + VS.STAT_LABEL.get(g['stat'], g['stat']).lower() for g in full.get('accepted_gaps') or [])}.", 4, 12))
+        has = "away" in full
+        start = full.get("away") if has else VS.away_guess(d)
+        if not has:
+            ui.html(ui.note("This VOD was attached before away time existed, so these are the suggestions from its minimap. Save to keep them.", 10, 12))
+        away, bad = away_editor(key + "_aw", d, sp, start, saved=has)
+        a, b = st.columns(2)
+        if a.button("Save Changes", type="primary", key=f"{key}_save", disabled=bad):
+            data.fix_saved_stats(m, fixes)
+            keep_acc = full.get("accepted") and not cmp_["gaps"]
+            fields = {"away": away, **VS.verdict_fields(cmp_, accepted)}
+            if keep_acc:
+                fields.update({"accepted": True, "accepted_gaps": full.get("accepted_gaps") or []})
+            data.update_vod(v["_id"], fields)
+            ss["sk_vod_flash"] = f"Saved {m.get('label', v['_id'])}." + (f" Saved map corrected: {_fix_text(fixes)}." if fixes else "")
+            ss["sk_vod_edit"] = None; ss["sk_vod_ed_n"] = n_ + 1; st.rerun()
+        if b.button("Cancel", key=f"{key}_cancel"):
+            ss["sk_vod_edit"] = None; ss["sk_vod_ed_n"] = n_ + 1; st.rerun()
+
+
+def _step(html: str, top: int) -> str:
+    return f"<p style='font-size:13px; line-height:1.55; margin:{top}px 0 6px; max-width:620px; color:{ui.MUTED}'>{html}</p>"
+
+
+def _yt_ok(url: str) -> bool:
+    return bool(re.match(r"^https?://(www\.|m\.)?(youtube\.com/(watch\?v=|shorts/|live/)|youtu\.be/)[\w-]{6,}", url.strip()))
+
+
+def _render_cmd(video: str | None, names: dict, how: bool = False) -> str:
+    nm = ",".join(f"{t}={p}" for t, p in names.items() if t and p)
+    return (f'python scripts/vod_render.py "{video or "<your video>.mp4"}"' + (" --how" if how else "")
+            + (f' --names "{nm}"' if nm else ""))
+
+
+def vod_video(v, m, url):
+    """One map's video in the Film Room: its YouTube link, and how to make the version with the reader's marks drawn on it."""
+    full = data.vod(v["_id"]) or {}
+    tags = (full.get("data") or {}).get("players") or {}
+    names = {tags.get(s): p for s, p in (v.get("players") or {}).items() if tags.get(s)}
+    with st.container(key=f"skvodvid_{v['_id']}"):
+        ui.html(_step("Upload the video to YouTube as Unlisted and paste its link here. It plays in the Film Room, on this map's VOD.", 4))
+        new = st.text_input("YouTube Link", value=url or "", key=f"sk_vod_url_{v['_id']}", placeholder="https://youtu.be/…", label_visibility="collapsed")
+        a, b = st.columns(2)
+        if a.button("Save Link", type="primary", key=f"sk_vod_url_save_{v['_id']}", disabled=not new.strip() or new.strip() == (url or "")):
+            if _yt_ok(new):
+                data.save_vod_link(v["_id"], new); ss["sk_vod_flash"] = f"VOD saved for {m.get('label', v['_id'])}."; ss["sk_vod_vid"] = None; st.rerun()
+            else:
+                st.error("That doesn't look like a YouTube link (youtube.com/watch?v=… or youtu.be/…).")
+        if url and b.button("Remove Link", key=f"sk_vod_url_rm_{v['_id']}"):
+            data.save_vod_link(v["_id"], None); ss["sk_vod_vid"] = None; st.rerun()
+        ui.html(_step("Use the recording the reader ran on, untrimmed, so the moments to jump to line up. For one with the reader's marks drawn on top, run this in "
+                      "the CB-League folder first, and upload the <b data-sc style='font-weight:600'>_overlay.mp4</b> it writes into <span data-sc>vod_results</span>:", 14))
+        st.code(_render_cmd(v.get("video"), names), language="bash", wrap_lines=True)
+
+
+def vod_how_it_works():
+    """The How It Works clip: a file that ships with the app (static/how_it_works.mp4), shown at the top of the Film Room
+    and in the Glossary. Replacing it is a new file and a commit, not a link."""
+    there = (Path(__file__).resolve().parent.parent / "static" / "how_it_works.mp4").exists()
+    ui.html(ui.label("How It Works Clip", margin_top=32, rule=True)
+            + _step(("The app has one: it plays at the top of the Film Room and in the Glossary. " if there else
+                     "The app doesn't have one yet. ")
+                    + "To make a new one from any VOD the reader has run on, run this in the CB-League folder. It writes "
+                    "<b data-sc style='font-weight:600'>static/how_it_works.mp4</b> (15 seconds of the busiest fighting, small enough "
+                    "for the app); commit that file and the app shows it.", 8))
+    st.code(_render_cmd(None, {}, how=True), language="bash", wrap_lines=True)
 
 
 def roster():
@@ -812,7 +1268,7 @@ def settings():
     if not active:
         return
     ui.html(ui.label("Map Pool", margin_top=24) + "<div style='height:8px'></div>")
-    sm = st.segmented_control("Pool Mode", active, default=active[0], key=f"sk_pm_{tid}", label_visibility="collapsed",
+    sm = st.segmented_control("Pool Mode", active, default=active[0], required=True, key=f"sk_pm_{tid}", label_visibility="collapsed",
                               format_func=lambda k: modes[k].get("short") or MODEN.get(k, k)) or active[0]
     maps = modes[sm].setdefault("maps", [])
     if not maps:

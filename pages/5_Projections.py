@@ -16,18 +16,17 @@ ts = data.titles()
 cfg = ts.get(season, {})
 V = data.version()
 
-ui.html(ui.note("What each player is likely to put up on a given map, based on how they have played there and in that mode. "
-                "Every projection comes from 20,000 simulated maps.", 0, 15) + "<div style='height:12px'></div>")
+ui.html(ui.note("From 20,000 simulated maps, built on every map they've played.", 0, 15) + "<div style='height:12px'></div>")
 if e.empty:
-    ui.html(ui.empty_box(f"Projections start after the first {cfg.get('name', '')} series",
-                         "Early on they lean on each player's mode averages, marked Low confidence until more maps are played."))
-    st.stop()
+    ui.splash(f"Projections start after the first {cfg.get('name', '')} series",
+              "The first ones lean on last season, and this season's maps take over as they're played.", "Oreo won't guess either")
+    page.stop()
 
-LBL = {"kills": "Kills", "damage": "Damage", "hill_time": "Hill time", "first_bloods": "First Bloods", "overloads": "Overloads"}
+LBL = {"kills": "Kills", "damage": "Damage", "hill_time": "Hill time", "first_bloods": "First Bloods", "overloads": "Overloads", "hj_plants": "Plants"}
 MODEN = {"HP": "Hardpoint", "SND": "Search and Destroy", "OVL": "Overload", "HJ": "Hijack"}
 MODES = {"HP": "Hardpoint", "SND": "SnD", "OVL": "Overload", "HJ": "Hijack"}
-STEP = {"kills": 1, "first_bloods": 1, "overloads": 1, "damage": 100, "hill_time": 5}
-NICE = {"kills": 5, "first_bloods": 1, "overloads": 1, "damage": 500, "hill_time": 30}
+STEP = {"kills": 1, "first_bloods": 1, "overloads": 1, "hj_plants": 1, "damage": 100, "hill_time": 5}
+NICE = {"kills": 5, "first_bloods": 1, "overloads": 1, "hj_plants": 1, "damage": 500, "hill_time": 30}
 
 
 def fmt_v(s, v):
@@ -38,27 +37,23 @@ def fmt_e(s, v):
     return f"{v:.1f}" if s in pj.COUNT else fmt_v(s, v)
 
 
-def conf_of(n):
-    return "Low" if n < 5 else "Medium" if n < 10 else "High"
-
-
 def pct(p):
     return ">99%" if p >= 0.995 else "<1%" if p <= 0.005 else f"{round(p * 100)}%"
 
 
-@st.cache_data(show_spinner=False)
-def swings(t, v):
-    return pj.league_swings(data.engine(t).pm)
+@st.cache_resource(show_spinner=False, max_entries=4)
+def fits(t, v):
+    return pj.fit(data.engine(t).pm, data.engine(t).prior)
 
 
 @st.cache_data(show_spinner=False, max_entries=1024)
 def proj(t, player, mode, mp, v):
-    return pj.project(data.engine(t).pm, player, mode, mp, lg=swings(t, v))
+    return pj.project(data.engine(t).pm, player, mode, mp, fits=fits(t, v), prior=data.engine(t).prior)
 
 
 @st.cache_data(show_spinner="Replaying the season…")
 def backtest(t, v):
-    return pj.backtest(data.engine(t).pm)
+    return pj.backtest(data.engine(t).pm, data.engine(t).prior)
 
 
 pm = e.pm
@@ -68,7 +63,7 @@ c1, c2, c3 = st.columns([1, 1.4, 1], vertical_alignment="bottom")
 with c1:
     pl = st.selectbox("Player", players, key="pj_player")
 with c2:
-    mode = st.segmented_control("Mode", modes, default=modes[0], format_func=MODES.get, key="pj_mode") or modes[0]
+    mode = st.segmented_control("Mode", modes, default=modes[0], format_func=MODES.get, required=True, key="pj_mode") or modes[0]
 mc = (cfg.get("modes") or {}).get(mode, {})
 active = [m["name"] for m in mc.get("maps", []) if m.get("status") != "retired"]
 retired = [m["name"] for m in mc.get("maps", []) if m.get("status") == "retired"]
@@ -88,8 +83,12 @@ ui.html("<div class='cb-pjhead' style='display:grid; grid-template-columns:160px
         f"padding-bottom:16px; border-bottom:2px solid {ui.INK}'>"
         f"<div>{img}</div><div role='heading' class='cb-h2' style='font-weight:300; font-size:34px'>{pl} · {scope}</div></div>"
         "<style>@media (max-width:640px){.cb-pjhead{grid-template-columns:96px minmax(0,1fr) !important}}"
-        f"[class*='st-key-pjcard_']{{background:{ui.PANEL}; border-color:{ui.RULE} !important; padding:18px 18px 26px !important; min-height:330px}}"
+        f"[class*='st-key-pjcard_']{{background:{ui.GLASS}; border-color:{ui.RULE} !important; padding:18px 18px 26px !important; min-height:330px}}"
         f"[class*='st-key-pjstep_'] button{{min-width:36px; min-height:36px; padding:0; background:transparent}}</style>")
+
+
+prior = e.prior
+last = "" if prior is None else ts.get(prior.title.iloc[-1], {}).get("name", "last season")
 
 
 def step_target(key, delta):
@@ -107,16 +106,12 @@ else:
             d0, d1 = (0, len(c) - 1) if s in pj.COUNT else (c[0], c[-1])
             span = max(d1 - d0, 1)
             P = lambda v: max(0, min(1, (v - d0) / span)) * 100  # noqa: E731
-            conf = conf_of(r["nmo"])
+            conf = pj.confidence(r)
             chip_bg, chip_fg, chip_b = {"High": (ui.BLUE, ui.ON, ui.BLUE), "Medium": (ui.STEEL, ui.ON, ui.STEEL),
                                         "Low": ("transparent", ui.SLATE, ui.STEEL)}[conf]
-            if any_map:
-                basis = f"From {pl}’s {r['nmo']} {MODEN[mode]} map{'s' if r['nmo'] != 1 else ''}."
-            elif r["nm"] == 0:
-                basis = f"No {mp} games yet, so this uses all {r['nmo']} {MODEN[mode]} maps."
-            else:
-                basis = (f"{r['nm']} map{'s' if r['nm'] != 1 else ''} on {mp} plus {r['nmo']} {MODEN[mode]} maps. "
-                         f"{mp} counts for {round(r['w'] * 100)}%.")
+            here = f"{r['nmo']} {MODEN[mode]} map{'s' if r['nmo'] != 1 else ''}" + ("" if any_map or not r["nmo"] else f", {r['nm']} on {mp}" if r["nm"] else f", none on {mp} yet")
+            basis = (f"{here[0].upper()}{here[1:]}" if r["nmo"] else f"No {MODEN[mode]} maps yet") + (
+                f". Leans on {r['old']} {'SnD' if mode == 'SND' else 'respawn'} maps from {last}." if r["old"] else ".")
             ns = 1 if (s == "kills" and r["e"] < 15) else NICE[s]
             key = f"pj_t_{pl}_{mode}_{mp}_{s}"
             st.session_state.setdefault(key, max(STEP[s], int(np.floor(r["e"] / ns) * ns + ns)))
@@ -157,7 +152,7 @@ for p in players:
 rows.sort(key=lambda x: -x[1]["kills"]["e"])
 body = []
 for p, r in rows:
-    n = r["kills"]["nmo"]; c = conf_of(n)
+    n = r["kills"]["nmo"]; c = pj.confidence(r["kills"])
     ctxt = f"{c} · " + (f"{n} maps" if any_map else f"{r['kills']['nm']} here, {n} total")
     cells = [{"v": f"{p}<span class='cb-onph' style='display:block; font-size:11px; font-weight:400; color:{ui.MUTED}; margin-top:2px; white-space:normal'>{ctxt}</span>",
               "w": 600 if p == pl else 500, "bg": ui.PANEL if p == pl else "transparent"}]
@@ -178,7 +173,7 @@ with h2, st.container(horizontal=True, horizontal_alignment="right"):
     csv = pd.DataFrame([{"player": p, **{f"{s}_{k}": round(r[s][k], 2) for s in stats if s in r for k in ("e", "lo", "hi")}} for p, r in rows])
     st.download_button("Download CSV", csv.to_csv(index=False).encode(), f"projections_{season}_{mode}_{mp}.csv", "text/csv")
 ui.html(f"<div style='border-top:2px solid {ui.INK}; margin-top:4px'></div>"
-        + ui.note("Expected value with the likely range underneath. Sorted by expected kills. Your selected player is highlighted.", 10, 13)
+        + ui.note("Small numbers: the likely range.", 10, 13)
         + "<div style='margin-top:4px'>"
         + ui.table([("Player", "left")] + [(LBL[s], "right") for s in stats] + [("Confidence", "left", "cb-ondk")], body, min_width=560, cell_pad="10px 8px", cls="pj-tb")
         + "<style>@media (max-width: 640px) { .pj-tb table { min-width: 0 !important; } .pj-tb td, .pj-tb th { padding-left: 5px !important; padding-right: 5px !important; } }</style>" + "</div>")
@@ -188,26 +183,26 @@ bt = backtest(tid, V)
 ui.html(f"<div role='heading' class='cb-h2' style='font-weight:300; font-size:34px; margin-top:72px; padding-bottom:8px; border-bottom:2px solid {ui.INK}'>Track Record</div>")
 if bt.empty:
     ui.html(ui.empty_box("Not enough maps to test yet", "The track record replays the second half of the season, so it needs a few series first."))
-    st.stop()
-ONLY = {"hill_time": "HP", "first_bloods": "SND", "overloads": "OVL"}
+    page.stop()
+ONLY = {"hill_time": "HP", "first_bloods": "SND", "overloads": "OVL", "hj_plants": "HJ"}
 bstats = [s for s in LBL if s in set(bt.stat)]
 intro = st.empty()
 bts = ui.tabs("bt_stat", bstats, LBL)
 c1, c2, c3 = st.columns([1.3, 1, 1.3], vertical_alignment="bottom")
 with c1:
     mopts = [ONLY[bts]] if bts in ONLY else ["ALL"] + [m for m in modes if m in set(bt["mode"])]
-    btm = st.segmented_control("Mode", mopts, default=mopts[0], format_func=lambda m: "All" if m == "ALL" else MODES[m], key=f"bt_mode_{bts}") or mopts[0]
+    btm = st.segmented_control("Mode", mopts, default=mopts[0], format_func=lambda m: "All" if m == "ALL" else MODES[m], required=True, key=f"bt_mode_{bts}") or mopts[0]
 with c2:
     btp = st.selectbox("Player", ["ALL"] + players, format_func=lambda p: "Everyone" if p == "ALL" else p, key="bt_player",
                        index=(["ALL"] + players).index(pl))
 with c3:
-    btv = st.segmented_control("View", ["pt", "rng"], default="pt", key="bt_view",
+    btv = st.segmented_control("View", ["pt", "rng"], default="pt", required=True, key="bt_view",
                                format_func={"pt": "Projected vs Actual", "rng": "Show Ranges"}.get) or "pt"
 is_pt = btv == "pt"
 with intro:
-    ui.html(ui.note("We replayed the second half of the season. Before each map the model only saw earlier games. "
-                    + ("Each hollow dot is what the model projected for that map, and the solid dot is what really happened. The line between them is the miss."
-                       if is_pt else "Each bar is the likely range the model gave for that map, and the dot is what really happened. About 8 in 10 dots should land on their bar."), 10, 14)
+    ui.html(ui.note(("We replayed the second half of the season. " if prior is None else "We replayed the whole season. ") + "Before each map the model only saw earlier games. "
+                    + ("Hollow dot: projected. Solid dot: what happened."
+                       if is_pt else "Bar: the likely range. Dot: what happened. About 8 in 10 should land on their bar."), 10, 14)
             + "<div style='height:8px'></div>")
 r = bt[bt.stat == bts]
 if btp != "ALL":
@@ -223,7 +218,7 @@ else:
     inr = (r.act >= r.lo) & (r.act <= r.hi)
     miss = (r.act - r.e).abs(); mae = miss.mean()
     fm = (lambda v: f"{round(v)} sec") if bts == "hill_time" else (lambda v: ui.n0(v)) if bts == "damage" else (lambda v: f"{v:.1f}")
-    small = bts in ("first_bloods", "overloads")
+    small = bts in pj.SMALL
     tol = np.where(small, 1, np.maximum(0.2 * r.e, 2 if bts == "kills" else 0))
     close = int((miss <= tol + 1e-9).sum()); n = len(r)
     cl = "Within 1 of the projection" if small else "Within 20% or 2 kills of the projection" if bts == "kills" else "Within 20% of the projection"
@@ -271,16 +266,16 @@ for s in bstats:
              f"<div style='height:10px; width:{v}%; background:{ui.BLUE}'></div><div style='position:absolute; top:-3px; bottom:-3px; left:80%; width:2px; "
              f"background:{ui.INK}'></div></div><span class='cbn' style='text-align:right; font-size:14px; font-weight:500'>{v}%</span></div>")
 ui.html(ui.label("Landed in the likely range · every player", margin_top=36) + f"<div style='margin-top:10px; max-width:640px'>{rows}</div>"
-        + ui.note("The black tick marks 8 in 10. First bloods and overloads sit a bit above it because whole-number ranges can't stop at exactly 8 in 10.", 6, 12))
+        + ui.note("The tick marks 8 in 10. Small counts sit a bit above it because whole-number ranges can't stop at exactly 8 in 10.", 6, 12))
 
-steps = [("Measure the average", "The player’s past maps are resampled 20,000 times. That shows both their typical number and how far it could drift with this few games."),
-         ("Blend this map with the mode", "Map history counts more as it builds up: 1 game gives it 17%, 5 games 50%, 10 games 67%. The rest comes from all their maps in the mode."),
-         ("Simulate the map", "Kills, first bloods and overloads are drawn as counts around that average. Damage and hill time use the player’s own real swings from map to map, which run much wider."),
-         ("Read off the results", "Expected is the average of the simulations. The likely range is the middle 80%. Chance to reach is the share of simulations at or above your target.")]
+steps = [("Judge every map against normal", "Each map is scored against the average player in that mode that season, so Hardpoint, Search and last season can all count toward one picture of a player."),
+         ("Split it into pieces", "How they play overall, in respawn or Search, this season, and on this map. Each piece is pulled toward zero until there are enough maps behind it, and newer maps count more."),
+         ("Simulate the map", "20,000 times, with two kinds of doubt in each: how sure we are of the player's true average, and how much anyone's numbers swing from map to map in that mode."),
+         ("Read off the results", "Expected is the middle of it all. The likely range is the middle 80%. Chance to reach is the share of simulations at or above your target.")]
 cells = "".join(f"<div style='display:grid; grid-template-columns:32px minmax(0,1fr); gap:12px; padding:16px 0; border-bottom:1px solid {ui.RULE}'>"
                 f"<span style='font-size:14px; font-weight:600; color:{ui.BLUE}'>{i + 1}</span><div><div style='font-size:15px; font-weight:600'>{t}</div>"
                 f"<p style='margin:6px 0 0; font-size:14px; color:{ui.MUTED}; line-height:1.5'>{b}</p></div></div>" for i, (t, b) in enumerate(steps))
 ui.html(f"<div role='heading' class='cb-h2' style='font-weight:300; font-size:34px; margin-top:72px; padding-bottom:8px; border-bottom:2px solid {ui.INK}'>How Projections Work</div>"
         + f"<div style='display:grid; grid-template-columns:repeat(auto-fit, minmax(max(280px, 45%), 1fr)); column-gap:40px; margin-top:4px'>{cells}</div>"
-        + ui.note("Confidence follows how many maps the player has in this mode, since that history drives most of every projection: Low under 5, "
-                  "Medium 5 to 9, High 10 or more. In testing, Low lines missed by about twice as much as High ones.", 14, 13))
+        + ui.note("Confidence is how settled the player's average is for that stat. In testing, Low lines missed by about 40% more than High ones. "
+                  "First bloods, overloads and plants stay Low or Medium: they're small numbers, and they move a lot from map to map.", 14, 13))

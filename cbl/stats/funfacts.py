@@ -271,7 +271,7 @@ def facts(player_matches: list[dict], matches: list[dict], series: list[dict], n
         even = Counter(r["player"] for r in full if num(r["kills"]) == num(r["deaths"]))
         if even:
             top = max(even.values()); who = sorted(p for p, v in even.items() if v == top)
-            add("Oddities", "Perfectly Balanced", f"{top} Maps Dead Even", f"{' and '.join(who)} each have {top} maps where kills exactly equalled deaths.", 1.5, who[0], "neu")
+            add("Oddities", "Perfectly Balanced", f"{top} Maps Dead Even", f"{' and '.join(who)} {'each have' if len(who) > 1 else 'has'} {top} maps where kills exactly equaled deaths.", 1.5, who[0], "neu")
         hp = [m for m in MT.values() if m["mode"] == "HP" and num(m["score_a"]) is not None]
         c = min(hp, key=lambda m: abs(num(m["score_a"]) - num(m["score_b"])))
         add("Oddities", "Closest Hardpoint", f"{max(num(c['score_a']), num(c['score_b']))}–{min(num(c['score_a']), num(c['score_b']))} on {c['map']}", f"{NAME(c['series_id'])}, decided by {abs(num(c['score_a']) - num(c['score_b']))} points.", 1.4, "", "neu", [c["series_id"]])

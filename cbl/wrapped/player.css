@@ -1,0 +1,41 @@
+/* The page around the slides. Each slide brings its own styles; these are only the frame, the sound mark and the rows for
+   sharing. The page itself is see-through: what's behind it is the app's own page (pages/13_Wrapped.py). */
+:root { --ink: #1F2F37; --muted: #4F636B; --rule: #A9B9BB; --blue: #1C4A5E; --lift: 0 24px 34px -6px rgba(24, 48, 60, .3), 0 4px 16px rgba(24, 48, 60, .24); color-scheme: normal; }
+:root.night { --lift: 0 0 0 1px rgba(150, 185, 225, .16), 0 20px 34px -4px rgba(0, 0, 0, .5); }
+html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; }
+body { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; }
+#back { display: none; } #back, #back i { position: absolute; inset: 0; } #back i { background: 50% 40% / cover no-repeat; }   /* full screen only: the player's best map, far out of focus */
+#frame { position: relative; overflow: hidden; flex: none; background: #0D162A; box-shadow: var(--lift); }
+#stage { position: absolute; left: 0; top: 0; width: 390px; height: 844px; overflow: hidden; background: #0D162A; -webkit-text-size-adjust: 100%;
+  font-family: 'Hanken Grotesk', system-ui, sans-serif; }
+#stage .snd { display: none !important; }   /* one sound switch for the whole story, at the top */
+#eq { position: absolute; left: 173px; top: 24px; width: 44px; height: 44px; z-index: 30; display: flex; align-items: center; justify-content: center;
+  gap: 3px; padding: 0; background: none; border: 0; color: #EEF0EA; cursor: pointer; }
+#eq span { width: 3px; height: 14px; background: currentColor; transform: scaleY(.2); transform-origin: bottom; }
+#eq.pm-on span { animation: pm-eq .9s ease-in-out infinite alternate; }
+#eq.pm-on span:nth-child(2) { animation-delay: -.5s; } #eq.pm-on span:nth-child(3) { animation-delay: -.2s; } #eq.pm-on span:nth-child(4) { animation-delay: -.7s; }
+@keyframes pm-eq { 0% { transform: scaleY(.25); } 35% { transform: scaleY(.9); } 60% { transform: scaleY(.45); } 100% { transform: scaleY(1); } }
+#hint { display: none; position: absolute; left: 28px; bottom: 58px; font: 400 13px/1.45 'Hanken Grotesk', system-ui, sans-serif; color: var(--muted); }
+/* the rows: one line under the slide when it's narrow */
+#act { position: relative; flex: none; box-sizing: border-box; width: 100%; max-width: 440px; padding: 0 10px; display: flex; flex-wrap: wrap; justify-content: space-between; }
+#act button { flex: none; min-height: 52px; padding: 0 8px; background: none; border: 0; color: var(--ink); font: 500 14px/1 'Hanken Grotesk', system-ui, sans-serif; text-align: left; white-space: nowrap; cursor: pointer; }
+#act button[hidden] { display: none !important; }
+#act .l { display: none; }
+#copy { order: 1; } #image { order: 2; } #video { order: 3; } #full { order: 4; }
+#act #whole, #act #minute { flex: 1 1 45%; min-height: 44px; text-align: center; }
+#act button:hover { color: var(--blue); }
+#act button:focus-visible, #eq:focus-visible { outline: 2px solid var(--blue); outline-offset: -2px; }
+@media (max-width: 359px) { #act { padding: 0 4px; } #act button { padding: 0 5px; font-size: 13px; } }
+/* beside it when there's room */
+html.side #frame { margin-top: 34px; }
+html.side #hint { display: block; }
+html.side #act { position: absolute; right: 28px; bottom: 44px; width: 180px; padding: 0; display: block; }
+html.side #act button, html.side #act #whole, html.side #act #minute { display: block; width: 100%; min-height: 45px; padding: 0; text-align: left; border-top: 1px solid var(--rule); }
+html.side #act .l { display: inline; } html.side #act .s { display: none; }
+/* full screen: only the slide */
+html:fullscreen { background: #0A1222; } html:fullscreen #back, html.solo #back { display: block; }
+html:fullscreen #frame, html.solo #frame { box-shadow: 0 14px 44px rgba(0, 0, 0, .5); }
+html:fullscreen body { justify-content: center; } html:fullscreen #act, html:fullscreen #hint { display: none; }
+html.solo { background: #0A1222; } html.solo #act { justify-content: center; } html.solo #act button { color: #EEF0EA; } html.solo #act button:not(#full) { display: none; }
+@media (hover: none) { #act button:hover { color: var(--ink); } html.solo #act button:hover { color: #EEF0EA; } }
+@media (prefers-reduced-motion: reduce) { #eq.pm-on span { animation: none; transform: scaleY(.8); } }

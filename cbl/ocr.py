@@ -1,15 +1,17 @@
-"""Read a CDL caster scoreboard (Codcaster) screenshot with Tesseract.
+"""Read a CDL caster scoreboard (Codcaster) screenshot.
 
     from cbl import ocr
     if ocr.available():
         board = ocr.read(image_bytes, known_maps=["Silkworm", ...])
 
 The board is found by its two team lines (cyan under Alpha, orange under Bravo), so the screenshot can be any size
-or crop as long as the whole scoreboard is in it. Every number is checked: its shape (a time has a colon, damage is
-digits), Tesseract's own confidence (a second reading with different image settings when it's unsure), and the math
-between columns (non-traded kills can't exceed kills; in SnD kills/round must equal kills / rounds). Anything that
-fails is returned in the row's `flags`, with the reason, so the app can highlight it for a person to check.
-Hardpoint, Search and Destroy and Hijack are supported.
+or crop as long as the whole scoreboard is in it. Its numbers are read by the shape of their digits (_by_shape); names,
+map and mode are words, which Tesseract reads, and it also gets any number the shapes can't settle: then its own
+confidence counts, and a second reading with different image settings when it's unsure. The two big scores are also
+settled by the rest of the board (_settle_score). Every number is checked: its form (a time has a colon, damage is
+digits) and the math between columns (non-traded kills can't exceed kills; in SnD kills/round must equal kills /
+rounds). Anything that fails is returned in the row's `flags`, with the reason, so the app can highlight it for a person
+to check. Hardpoint, Search and Destroy and Hijack are supported.
 """
 from __future__ import annotations
 
@@ -21,6 +23,7 @@ import shutil
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from functools import lru_cache
+from pathlib import Path
 
 # board column -> app stat. "kd" becomes kills + deaths; times become seconds.
 COLUMNS = {
@@ -85,6 +88,9 @@ def available() -> bool:
 # ---------------------------------------------------------------- low-level reading
 def _prep(c, scale, mode="otsu"):
     import cv2
+    import numpy as np
+    if c.size == 0 or min(c.shape[:2]) * scale < 2:                 # nothing there to read: a blank page
+        return np.full((60, 60), 255, np.uint8)
     g = cv2.cvtColor(c, cv2.COLOR_BGR2GRAY) if c.ndim == 3 else c
     g = cv2.resize(g, None, fx=scale, fy=scale, interpolation=cv2.INTER_CUBIC if scale > 1 else cv2.INTER_AREA)
     if scale > 1:
@@ -120,8 +126,79 @@ def _kind(col):
     return "kd" if col == "kd" else "time" if col in TIMES else "ratio" if col in RATIOS else "int"
 
 
-def _cell(c, kind, scale):
-    """Read one cell. Returns (text, problem or None)."""
+# ---------------------------------------------------------------- the board's own digits
+# The game draws every number on the board in one font, so its characters can be recognised by shape instead of read as
+# text: cbl/board_digits.npz holds what each one looks like, averaged over thousands read from end boards. It's exact,
+# it's instant, and it says when a character isn't one it knows (another game's board, a blurry picture); only those
+# cells go on to Tesseract. "big" is the font of the two scores, "time" that of the total game time.
+_SHAPES = Path(__file__).with_name("board_digits.npz")
+_GOOD, _CLEAR = 0.80, 0.05                             # how alike a character has to be, and how much more than the runner-up
+
+
+@lru_cache(maxsize=4)
+def _font(which: str = ""):
+    import numpy as np
+    if not _SHAPES.exists():
+        return None
+    z = np.load(_SHAPES)
+    return str(z[which + "chars"]), z[which + "mat"].astype(np.float32), z[which + "dims"].astype(np.float32)
+
+
+def _glyphs(g, k, least, tall=0.0):
+    """The characters in a gray crop, left to right: [(picture, width, height)], sizes in 1080p pixels. k: how much to
+    enlarge it, to three times its 1080p size. least: pixels a speck needs to count; tall: the height it needs."""
+    import cv2
+    import numpy as np
+    g = cv2.resize(g, None, fx=k, fy=k, interpolation=cv2.INTER_CUBIC if k > 1 else cv2.INTER_AREA)
+    lo, hi = float(np.percentile(g, 20)), float(g.max())
+    if hi - lo < 60:
+        return []
+    m = (g > (lo + hi) / 2).astype(np.uint8)
+    _, lab, st, _ = cv2.connectedComponentsWithStats(m, connectivity=8)
+    b = sorted([int(v) for v in q[:4]] + [i] for i, q in enumerate(st)
+               if i and q[4] >= least and q[3] > tall and q[0] > 0 and q[0] + q[2] < g.shape[1])
+    out = []
+    for q in b:
+        o = out[-1] if out else None
+        if o and q[3] < 24 and o[3] < 24 and abs(q[0] + q[2] / 2 - o[0] - o[2] / 2) < 6:      # the two dots of a colon
+            x, y = min(o[0], q[0]), min(o[1], q[1])
+            out[-1] = [x, y, max(o[0] + o[2], q[0] + q[2]) - x, max(o[1] + o[3], q[1] + q[3]) - y, None]
+        else:
+            out.append(q)
+    res = []
+    for x, y, w, h, i in out:
+        z = np.clip((g[y:y + h, x:x + w].astype(np.float32) - lo) / (hi - lo), 0, 1)
+        if i is not None:                                   # without a neighbour that leans into its box
+            z = z * cv2.dilate((lab[y:y + h, x:x + w] == i).astype(np.uint8), np.ones((3, 3), np.uint8))
+        f = cv2.GaussianBlur(cv2.resize(z, (16, 24), interpolation=cv2.INTER_AREA), (3, 3), 0)
+        f = f - f.mean()
+        res.append(((f / (np.linalg.norm(f) + 1e-6)).reshape(-1), w / 3, h / 3))
+    return res
+
+
+def _by_shape(glyphs, which: str = "") -> str | None:
+    """The text those characters spell, or None as soon as one isn't clearly one of the font's."""
+    import numpy as np
+    font = _font(which)
+    if not glyphs or font is None:
+        return None
+    chars, mat, dims = font
+    out = ""
+    for f, w, h in glyphs:
+        sc = mat @ f - 0.04 * np.abs(dims[:, 0] - w) - (0 if which else 0.06 * np.abs(dims[:, 1] - h))
+        i = int(sc.argmax())
+        if sc[i] < _GOOD or sc[i] - np.partition(sc, -2)[-2] < _CLEAR:
+            return None
+        out += chars[i]
+    return out
+
+
+def _cell(c, kind, scale, s=1.0):
+    """Read one cell. Returns (text, problem or None). By shape first; Tesseract, twice, for what that can't settle."""
+    import cv2
+    t = _by_shape(_glyphs(cv2.cvtColor(c, cv2.COLOR_BGR2GRAY), 3 / s, 20))
+    if t and re.fullmatch(_SHAPE[kind], t):
+        return t, None
     cfg = f"--psm 7 -c tessedit_char_whitelist={_WL[kind]}"
     t1, conf = _text_conf(_prep(c, scale), cfg)
     ok1 = re.fullmatch(_SHAPE[kind], t1) is not None
@@ -140,7 +217,81 @@ def _cell(c, kind, scale):
     return None, "couldn't read it"
 
 
+# ---------------------------------------------------------------- the two big scores
+_BIG = "--psm 7 -c tessedit_char_whitelist=0123456789"
+_MAX_SCORE = {"HP": 250, "SND": 6}                       # no score on the board can be higher (Hijack's can pass 300)
+_BIG_LOOKS = [(34, "grey"), (20, "grey"), (34, "fixed"), (34, "otsu"), (20, "otsu")]   # (digit height in pixels, treatment)
+
+
+def _big_digits(c, s):
+    """The big digits in a score crop: (the crop cut tight around them, how many there are, their height), or None.
+    They're found as shapes of a digit's size, all on one line, so the clock's corner or a mouse pointer poking into
+    the crop is left out, and the count says how long the score has to be: a reading that drops a thin 1 is caught."""
+    import cv2
+    import numpy as np
+    g = cv2.cvtColor(c, cv2.COLOR_BGR2GRAY)
+    _, m = cv2.threshold(g, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
+    _, _, st, _ = cv2.connectedComponentsWithStats(m, connectivity=8)
+    b = [tuple(int(v) for v in q[:4]) for q in st[1:]]
+    b = [(x, y, w, h) for x, y, w, h in b if 18 * s <= h <= 45 * s and w <= 30 * s and x > 1 and x + w < g.shape[1] - 1]
+    if not b:
+        return None
+    top, tall = float(np.median([q[1] for q in b])), float(np.median([q[3] for q in b]))
+    b = [q for q in b if abs(q[1] - top) <= 5 * s + 1 and abs(q[3] - tall) <= 5 * s + 1]
+    if not 1 <= len(b) <= 3:
+        return None
+    pad = max(2, round(4 * s))
+    x0, x1 = min(q[0] for q in b) - pad, max(q[0] + q[2] for q in b) + pad
+    y0, y1 = min(q[1] for q in b) - pad, max(q[1] + q[3] for q in b) + pad
+    return g[max(y0, 0):y1, max(x0, 0):x1], len(b), tall
+
+
+def _big_look(g, tall, want, how) -> str:
+    import cv2
+    k = want / tall
+    z = cv2.resize(g, None, fx=k, fy=k, interpolation=cv2.INTER_CUBIC if k > 1 else cv2.INTER_AREA)
+    if how == "otsu":
+        _, z = cv2.threshold(z, 0, 255, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)
+    elif how == "fixed":
+        _, z = cv2.threshold(z, 120, 255, cv2.THRESH_BINARY_INV)
+    else:
+        z = 255 - z
+    return _text(cv2.copyMakeBorder(z, 24, 24, 24, 24, cv2.BORDER_CONSTANT, value=255), _BIG)
+
+
+def _big_score(c, s, mode) -> tuple[int | None, list[int], str | None]:
+    """Read one of the two big scores: (value, every reading that could be it, best first; what's unsure, or None).
+    Three looks at it; if they agree, and have as many digits as there are on the board, that's the score. Otherwise two
+    more, and the reading most of them give wins."""
+    from collections import Counter
+    top = _MAX_SCORE.get(mode, 999)
+    cut = _big_digits(c, s)
+    if cut is None:                                       # digits not found as shapes (a tiny or blurred picture): the plain way
+        got = [_text(_prep(c, .5 / s, "fixed"), _BIG), _text(_prep(c, .75 / s), _BIG)]
+        n = max((len(t) for t in got if t.isdigit()), default=0)
+    else:
+        g, n, tall = cut
+        t = _by_shape(_glyphs(g, 51 / tall, 20, 35), "big_")
+        if t and len(t) == n and int(t) <= top:
+            return int(t), [int(t)], None
+        got = [_big_look(g, tall, *look) for look in _BIG_LOOKS[:3]]
+        if not (got[0] == got[1] == got[2] and got[0].isdigit() and len(got[0]) == n and int(got[0]) <= top):
+            got += [_big_look(g, tall, *look) for look in _BIG_LOOKS[3:]]
+    fits = Counter(int(t) for t in got if t.isdigit() and len(t) == n and int(t) <= top)
+    rest = [int(t) for t in got if t.isdigit() and int(t) <= top and int(t) not in fits]
+    order = [v for v, _ in fits.most_common()] + list(dict.fromkeys(rest))
+    if not order:
+        return None, [], "couldn't read the score"
+    if not fits or fits.most_common(1)[0][1] * 2 <= len(got):
+        return order[0], order, "the readings disagree (" + " or ".join(str(v) for v in order[:3]) + ")" if len(order) > 1 else "faint, worth a look"
+    return order[0], order, None
+
+
 # ---------------------------------------------------------------- the board
+NOT_FOUND = ("Couldn't find the scoreboard in this picture. Use a screenshot of the full Codcaster scoreboard (the Alpha and Bravo "
+             "tables, with the map name above them).")
+
+
 def _find_line(img, colour):
     import cv2
     import numpy as np
@@ -154,6 +305,55 @@ def _find_line(img, colour):
         return None
     xs = np.where(mask[y])[0]
     return y, int(xs.min()), int(xs.max())
+
+
+def _squared_up(img):
+    """The board as it would look on a plain 1920x1080 screenshot, taken out of a harder picture: tilted, a photo of a screen
+    at an angle, a phone's screenshot with the video small or dimmed on it. The two team lines say where it is: their four
+    ends are pulled to where a screenshot has them, then the writing is brought up to full white. None without the lines."""
+    import cv2
+    import numpy as np
+    k = 1600 / img.shape[1]
+    sm = cv2.resize(img, None, fx=k, fy=k, interpolation=cv2.INTER_AREA if k < 1 else cv2.INTER_CUBIC) if abs(k - 1) > .02 else img
+    k = sm.shape[1] / img.shape[1]
+    hsv = cv2.cvtColor(sm, cv2.COLOR_BGR2HSV); h, sat, val = cv2.split(hsv)
+    long = []
+    for hue in ((h >= 80) & (h <= 112), (h <= 15) | (h >= 170)):
+        m = (hue & (sat > 80) & (val > 60)).astype(np.uint8)
+        m = cv2.morphologyEx(m, cv2.MORPH_OPEN, np.ones((1, 25), np.uint8))                  # only what runs along a line
+        m = cv2.morphologyEx(m, cv2.MORPH_CLOSE, np.ones((3, 45), np.uint8))
+        _, lab, st, _ = cv2.connectedComponentsWithStats(m, connectivity=8)
+        bits = []
+        for i in range(1, len(st)):
+            x, y, w, hh, n = (int(v) for v in st[i])
+            if w < sm.shape[1] * .07 or n > w * 14 or hh > w * .16 + 14:
+                continue
+            ys, xs = np.nonzero(lab[y:y + hh, x:x + w] == i)
+            a, b = np.polyfit(xs + x, ys + y, 1)
+            if np.abs(ys + y - a * (xs + x) - b).mean() < 5:
+                bits.append((w, x, x + w - 1, a, b))
+        found = []
+        for w, x0, x1, a, b in sorted(bits, reverse=True)[:12]:                               # one line, though something may cover part of it
+            on = [q for q in bits if max(abs(a * q[1] + b - q[3] * q[1] - q[4]), abs(a * q[2] + b - q[3] * q[2] - q[4])) < 5 + .012 * abs(q[1] - x0)]
+            lo, hi = min(on, key=lambda q: q[1]), max(on, key=lambda q: q[2])
+            if hi[2] - lo[1] >= sm.shape[1] * .25 and sum(q[0] for q in on) >= .5 * (hi[2] - lo[1]):
+                found.append(((lo[1], lo[3] * lo[1] + lo[4]), (hi[2], hi[3] * hi[2] + hi[4]), hi[2] - lo[1]))
+        long.append(found)
+    best = None
+    for (a0, a1, wa) in long[0]:
+        for (b0, b1, wb) in long[1]:
+            w, down = (wa + wb) / 2, ((b0[1] + b1[1]) - (a0[1] + a1[1])) / 2
+            if .8 < wa / wb < 1.25 and .17 < down / w < .29 and abs((a0[0] + a1[0]) - (b0[0] + b1[0])) / 2 < .12 * w and (best is None or w > best[0]):
+                best = (w, np.float32([a0, a1, b0, b1]) / k)
+    if best is None:
+        return None
+    flat = cv2.warpPerspective(img, cv2.getPerspectiveTransform(best[1], np.float32([(_L0, 312), (_L1, 312), (_L0, 672), (_L1, 672)])), (1920, 1080), flags=cv2.INTER_CUBIC)
+    g = cv2.cvtColor(flat, cv2.COLOR_BGR2GRAY)
+    cells = [g[312 + d + _ROW0 + k * _PITCH - 20:312 + d + _ROW0 + k * _PITCH + 20, x - 40:x + 40] for d in (0, 360) for k in range(3) for x in _XC]
+    lo, hi = float(np.median([np.median(c) for c in cells])), float(np.median([c.max() for c in cells]))     # the ground and the writing
+    if hi - lo > 25 and (hi < 215 or lo > 60):
+        flat = np.clip((flat.astype(np.float32) - lo * .8) * (245 / (hi - lo * .8)), 0, 255).astype(np.uint8)
+    return flat
 
 
 def _secs(t):
@@ -185,13 +385,37 @@ def read(image: bytes, known_maps: list[str] | tuple = ()) -> dict:
     img = cv2.imdecode(np.frombuffer(image, np.uint8), cv2.IMREAD_COLOR)
     if img is None:
         return {"ok": False, "error": "That file isn't an image the reader can open. Use a PNG or JPG."}
+    out = _read(img, known_maps)
+    if _holes(out):                                   # not found, or numbers missing: once more with the board squared up
+        flat = _squared_up(img)
+        if flat is not None:
+            again = _read(flat, known_maps)
+            if _holes(again) < _holes(out):
+                again["warnings"].append("This picture was tilted, small or dim, so it was straightened first. Check the numbers "
+                                         "against it, or use a full-size screenshot.")
+                return again
+    return out
+
+
+def _holes(b: dict) -> int:
+    """How much of a board didn't get read."""
+    if not b.get("ok") or not b.get("rows"):
+        return 1000
+    return (sum(v is None for r in b["rows"] for v in r["stats"].values()) + 3 * sum(v is None for v in b["score"]) + (b["game_time"] is None)
+            + 12 * abs(sum(1 if r["team"] == "alpha" else -1 for r in b["rows"])))
+
+
+def _read(img, known_maps) -> dict:
+    import cv2
+    import numpy as np
     a, b = _find_line(img, "cyan"), _find_line(img, "orange")
     if not a or not b or b[0] <= a[0]:
-        return {"ok": False, "error": "Couldn't find the scoreboard in this picture. Use a screenshot of the full Codcaster "
-                                      "scoreboard (the Alpha and Bravo tables, with the map name above them)."}
+        return {"ok": False, "error": NOT_FOUND}
     ya, yb = a[0], b[0]
     x0, x1 = min(a[1], b[1]), max(a[2], b[2])          # the line ends; take the wider of the two (a skull icon can clip one)
     s = (x1 - x0) / (_L1 - _L0)                      # size compared with a 1920x1080 frame
+    if not .2 < s < 5 or not .7 < (yb - ya) / s / 360 < 1.35:          # the lines are always 360 pixels apart there: these are something else
+        return {"ok": False, "error": NOT_FOUND}
     cs = 2 / s                                       # upscale so small text is read at the same size
 
     def X(x):
@@ -207,22 +431,33 @@ def read(image: bytes, known_maps: list[str] | tuple = ()) -> dict:
     lines = [ln.strip() for ln in hdr.splitlines() if ln.strip()]
     raw_map = re.sub(r"[^A-Za-z0-9 ]", "", lines[1]).strip() if len(lines) > 1 else ""
     gt = re.search(r"(\d{1,2}:\d\d)\s*$", lines[2] if len(lines) > 2 else hdr)
+    # the game time is read by shape too (Tesseract could take 5:34 for 9:34 without a doubt in its voice); when the shapes
+    # can't settle it, Tesseract looks at the time alone as well, and the two have to agree
+    clock = crop(ya - 170 * s, ya - 138 * s, 420, 520)
+    gt, look, doubt = gt.group(1) if gt else None, _by_shape(_glyphs(cv2.cvtColor(clock, cv2.COLOR_BGR2GRAY), 3 / s, 20), "time_") if clock.size else None, None
+    if look and re.fullmatch(_SHAPE["time"], look):
+        gt = look
+    elif clock.size:
+        again = _text(_prep(clock, cs * 1.5), f"--psm 7 -c tessedit_char_whitelist={_WL['time']}")
+        if re.fullmatch(_SHAPE["time"], again) and again != gt:
+            gt, doubt = gt or again, f"two readings disagree ({gt} or {again})" if gt else "faint, worth a look"
     out = {"ok": True, "error": None, "mode": mode, "map": _match_map(raw_map, list(known_maps)),
-           "game_time": _secs(gt.group(1)) if gt else None, "warnings": [], "header_flags": {}, "rows": []}
-    big_cfg = "--psm 7 -c tessedit_char_whitelist=0123456789"
-    score, score_note = [], None
-    for xc in (852, 1067):   # big thin digits: read twice with different settings; a disagreement gets flagged
-        c = crop(ya - 270 * s, ya - 202 * s, xc - 60, xc + 60)
-        t1, t2 = _text(_prep(c, 0.5 / s, "fixed"), big_cfg), _text(_prep(c, 0.75 / s), big_cfg)
-        score.append(int(t1) if t1.isdigit() else int(t2) if t2.isdigit() else None)
-        if t1.isdigit() and t2.isdigit() and t1 != t2:
-            score_note = f"two readings disagree ({t1} or {t2})"
-    out["score"] = score
+           "game_time": _secs(gt) if gt else None, "warnings": [], "header_flags": {"game_time": doubt} if doubt else {}, "rows": []}
     lbl = _text(_prep(crop(ya - 45 * s, ya - 5 * s, 990, 1095), cs), "--psm 6").upper()
     out["final"] = "CURRENT" not in lbl
     if mode == "?":   # header unreadable: the column headings still tell Hardpoint (Hill Time) from SnD (Bombs Planted)
         col6 = _text(_prep(crop(ya - 45 * s, ya - 5 * s, 1215, 1340), cs), "--psm 6").upper()
         mode = out["mode"] = ("HP" if "HILL" in col6 else "SND" if "BOMB" in col6 else "HJ" if "DATA" in col6 or "UPLOAD" in col6 else "?")
+    if mode == "?":   # nor can the headings: the numbers do. Only Hardpoint has a time in the sixth column, and Hijack no decimals in the tenth
+        see = lambda i: [[(w, h) for _, w, h in q] for yl in (ya, yb) for k in range(3)  # noqa: E731
+                         for c in [crop(yl + (_ROW0 + k * _PITCH - _HALF) * s, yl + (_ROW0 + k * _PITCH + _HALF) * s, _XC[i] - 52, _XC[i] + 52)]
+                         if c.size for q in [_glyphs(cv2.cvtColor(c, cv2.COLOR_BGR2GRAY), 3 / s, 20)] if q]
+        six, ten = see(5), see(9)
+        if len(six) >= 2 and len(ten) >= 2:
+            colon, dot = sum(any(w < 5.5 and 9 < h < 15.5 for w, h in q) for q in six), sum(any(w < 5.5 and h < 5.5 for w, h in q) for q in ten)
+            mode = out["mode"] = "HP" if colon * 2 > len(six) else "SND" if dot * 2 > len(ten) else "HJ"
+    big = [_big_score(crop(ya - 270 * s, ya - 202 * s, xc - 60, xc + 60), s, mode) for xc in (852, 1067)]
+    score = out["score"] = [v for v, _, _ in big]
     if s < 0.6:
         out["warnings"].append("This picture is small or low quality, so misreads are more likely. Check every number, "
                                "or use a full-size screenshot (VLC's Take Snapshot).")
@@ -230,10 +465,6 @@ def read(image: bytes, known_maps: list[str] | tuple = ()) -> dict:
         out["ok"] = False
         out["error"] = "Couldn't tell which mode this is. The reader knows Hardpoint, Search and Destroy and Hijack."
         return out
-    if None in score:
-        out["header_flags"]["score"] = "couldn't read the score"
-    elif score_note:
-        out["header_flags"]["score"] = score_note
     if out["game_time"] is None:
         out["header_flags"]["game_time"] = "couldn't read the total game time"
     if not out["final"]:
@@ -256,7 +487,7 @@ def read(image: bytes, known_maps: list[str] | tuple = ()) -> dict:
             name = re.sub(r"\s+", " ", _text(_prep(crop(y0, y1, 318, 668), cs), "--psm 7")).strip()   # BO7 names can have spaces
             stats, flags, raw = {}, {}, {}
             for col, xc in zip(cols, _XC):
-                t, prob = _cell(crop(y0, y1, xc - 52, xc + 52), _kind(col), cs)
+                t, prob = _cell(crop(y0, y1, xc - 52, xc + 52), _kind(col), cs, s)
                 raw[col] = t
                 if col == "kd":
                     kd = re.fullmatch(r"(\d+)/(\d+)", t or "")
@@ -283,12 +514,47 @@ def read(image: bytes, known_maps: list[str] | tuple = ()) -> dict:
             return {"team": team, "slot": k + 1, "name": name, "stats": stats, "flags": flags, "raw": raw,
                     "crop": png.tobytes() if ok else None}
 
+        def ghost(row, yc):
+            """Something else on the screen where a row would be (a phone's buttons, subtitles): not a number read, and hardly a
+            cell with anything of a number's size in it."""
+            if any(v is not None for v in row["stats"].values()):
+                return False
+            cells = [crop(yc - _HALF * s, yc + _HALF * s, xc - 52, xc + 52) for xc in _XC]
+            return sum(any(12 < h < 22 for _, _, h in _glyphs(cv2.cvtColor(c, cv2.COLOR_BGR2GRAY), 3 / s, 20)) for c in cells if c.size) <= 4
+
         with ThreadPoolExecutor(6) as ex:
-            return list(ex.map(one, found))
+            rows = list(ex.map(one, found))
+        while len(rows) > 1 and ghost(rows[-1], found[len(rows) - 1][1]):
+            rows.pop()
+        return rows
 
     out["rows"] = team_rows(ya, "alpha") + team_rows(yb, "bravo")
+    _settle_score(out, big)
     _check(out)
     return out
+
+
+def _settle_score(b: dict, big) -> None:
+    """The rest of the board knows the score too, so an unsure or impossible reading is settled by it. Hijack: a team's
+    score is its players' data uploaded added up. Search and Destroy: kills and damage per round give how many rounds were
+    played. Only a number that was one of the readings is taken, so two things have to agree before anything changes."""
+    score, unsure = b["score"], [why for _, _, why in big]
+    if b["mode"] == "HJ":
+        for i, team in enumerate(("alpha", "bravo")):
+            vals = [r["stats"].get("data_uploaded") for r in b["rows"] if r["team"] == team]
+            if vals and None not in vals and (sum(vals) == score[i] or sum(vals) in big[i][1]):
+                score[i], unsure[i] = sum(vals), None
+    elif b["mode"] == "SND" and b["rows"]:
+        fit = [n for n in range(1, 14) if all(_trunc_ok(r["stats"].get("kills_per_round"), r["stats"].get("kills"), n)
+                                              and _trunc_ok(r["stats"].get("dmg_per_round"), r["stats"].get("damage"), n) for r in b["rows"])]
+        if len(fit) == 1 and any(r["stats"].get("damage") for r in b["rows"]):
+            pairs = [(x, y) for x in big[0][1] for y in big[1][1] if x + y == fit[0]]
+            if len(pairs) == 1:
+                score[:], unsure = pairs[0], [None, None]
+    if None in score:
+        b["header_flags"]["score"] = "couldn't read the score"
+    elif any(unsure):
+        b["header_flags"]["score"] = next(w for w in unsure if w)
 
 
 def _trunc_ok(value, num, den):
@@ -342,7 +608,10 @@ def _check(b: dict) -> None:
                     flag(r, col, f"{label} don't add up to the {rounds} rounds")
     win = {"HP": 250, "SND": 6, "HJ": 300}[b["mode"]]
     if b["final"] and None not in (sa, sb):
-        if max(sa, sb) < win:
+        # (a Hijack score that both teams' data uploaded adds up to is known to be right: that map just ended on time)
+        added = [[r["stats"].get("data_uploaded") for r in b["rows"] if r["team"] == t] for t in ("alpha", "bravo")]
+        proven = b["mode"] == "HJ" and all(v and None not in v and sum(v) == x for v, x in zip(added, (sa, sb)))
+        if max(sa, sb) < win and not proven:
             b["warnings"].append(f"Neither team is on {win}. Fine if the map was ended early{'' if win == 6 else ' or on time'}; "
                                  "otherwise check the score.")
             b["header_flags"].setdefault("score", f"no team on {win}")

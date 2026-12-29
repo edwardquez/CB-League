@@ -3,12 +3,15 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from cbl import data
+from cbl.stats import film as F, reads as R
+from cbl.ui import film_kit as FK
 from cbl.ui import page, styles as ui
 
 page.start("Players")
 opts = data.season_options(True)
 values = [v for v, _ in opts]
-cur = st.session_state.get("season") or data.default_season()
+# the season just picked, if it was picked here (the player list is drawn before the season box, and has to be that season's)
+cur = st.session_state.get("_pick_players") or st.session_state.get("season") or data.default_season()
 cur = cur if cur in values else values[0]
 ePick = data.engine(page.title_id(cur))
 everyone = data.engine(None).players
@@ -18,7 +21,13 @@ if qp in everyone and "pl_pick" not in st.session_state:
 
 ui.html("<style>@media (max-width: 640px) { .st-key-pl_head [data-testid='stHorizontalBlock'] { flex-flow: row wrap !important; }"
         " .st-key-pl_head [data-testid='stColumn'] { flex: 1 1 0 !important; min-width: 0 !important; width: auto !important; }"
-        " .st-key-pl_head [data-testid='stColumn']:first-child { flex: 1 0 100% !important; order: -1; } }</style>")
+        " .st-key-pl_head [data-testid='stColumn']:last-child { flex: 0 0 236px !important; }"       # (the season's full name fits)
+        " .st-key-pl_head [data-testid='stColumn']:first-child { flex: 1 0 100% !important; order: -1; } }"
+        " @media (max-width: 372px) { .st-key-pl_head [data-testid='stColumn'], .st-key-pl_head [data-testid='stColumn']:last-child { flex: 1 0 100% !important; } }"
+        # between a phone and a full-size screen: the name takes its own line, so the pickers under it have room for their words
+        " @media (min-width: 641px) and (max-width: 1240px) { .st-key-pl_head [data-testid='stHorizontalBlock'] { flex-wrap: wrap !important; row-gap: 22px !important; }"
+        " .st-key-pl_head [data-testid='stColumn'] { flex: 1 1 210px !important; min-width: 210px !important; }"
+        " .st-key-pl_head [data-testid='stColumn']:first-child { flex: 1 1 100% !important; } }</style>")
 c0, c1, c2 = st.container(key="pl_head").columns([2, 1, 1], vertical_alignment="bottom")
 with c1:
     plist = ePick.players or everyone
@@ -35,18 +44,21 @@ st.write("")
 e = data.engine(page.title_id(season))
 pm = e.pm[e.pm.player == who] if not e.empty else e.pm
 if pm.empty:
-    ui.html(ui.empty_box(f"No {data.titles().get(season, {}).get('name', 'games')} maps for {who} yet", "Switch to All time for career numbers."))
-    st.stop()
+    ui.splash(f"No {data.titles().get(season, {}).get('name', 'games')} maps for {who} yet", "Switch to All time for career numbers.", "Oreo subbed in")
+    page.stop()
 
 n = len(pm)
+VOD = [m for m in FK.season_maps(page.title_id(season)) if who in m["team"]]    # this player's maps with a VOD (the Film Room)
 if n < 10:
-    ui.html(f"<p style='margin:8px 0 0; font-size:13px; color:{ui.MUTED}'>{ui.small_sample()} Only {n} maps played, so rates can swing a lot.</p>")
-SEC = ["Value", "Slaying"] + [{"HP": "Hardpoint", "SND": "Search and Destroy", "OVL": "Overload", "HJ": "Hijack"}.get(m, m)
-                               for m in ["HP", "SND", "OVL", "HJ"] if m in set(pm["mode"])]
+    ui.html(f"<p style='margin:8px 0 0; font-size:13px; color:{ui.MUTED}'>{ui.small_sample()} Only {n} map{'' if n == 1 else 's'} played, so rates can swing a lot.</p>")
+mvps = e.series_mvps()
+RD = R.board(who, e.pm, mvps)               # what stands out in their scoreboard numbers (any season, film or not)
+SEC = ["Value"] + (["What Stands Out"] if RD else []) + ["Slaying"] + [{"HP": "Hardpoint", "SND": "Search and Destroy", "OVL": "Overload", "HJ": "Hijack"}.get(m, m)
+                               for m in ["HP", "SND", "OVL", "HJ"] if m in set(pm["mode"])] + (["Film Tape"] if VOD else [])
 # jump links: the same boxed buttons as the Glossary's
 ui.html(f"<style>.cb-jump a{{display:inline-flex; align-items:center; min-height:40px; padding:0 14px; border:1px solid {ui.RULE}; border-radius:2px; "
         f"box-sizing:border-box; font-size:14px; color:{ui.INK} !important; text-decoration:none !important; background:transparent}}"
-        f".cb-jump a:hover{{background:{ui.PANEL}; border-color:{ui.INK}}}html{{scroll-behavior:smooth}}</style>"
+        f".cb-jump a:hover{{border-color:{ui.INK}}}html{{scroll-behavior:smooth}}</style>"
         "<nav aria-label='Sections' class='cb-jump' style='display:flex; flex-wrap:wrap; gap:8px; margin-top:12px'>"
         + "".join(f"<a href='#{s.lower().replace(' ', '-')}' target='_self'>{s}</a>" for s in SEC) + "</nav>")
 
@@ -63,7 +75,6 @@ def section(title, note, kpis, stats):
 
 
 # ---------------- Value
-mvps = e.series_mvps()
 smar = e.series_mar(); smar = smar[smar.player == who]
 ser = e.series.set_index("_id")
 nmvp = sum(1 for v in mvps.values() if v[0] == who)
@@ -97,7 +108,7 @@ for i, (lab, v, (h1_, b1, b2)) in enumerate(zip(x, y, tips)):
     bars += (f"<div {ui.TAP} style='position:relative; flex:1 1 0; min-width:0; height:100%; display:flex; align-items:flex-end; justify-content:center'>"
              f"<span class='cb-gy' style='display:block; width:100%; max-width:40px; height:{max(abs(v) / fmax * 130, 3):.0f}px; background:{fill}; box-sizing:border-box; {edge}'></span>{tp}</div>")
     labs += f"<span style='flex:1 1 0; min-width:0; text-align:center; font-size:10px; color:{ui.MUTED}; overflow:hidden'>{lab}</span>"
-ui.html(ui.label("MAR by series · hover or tap a bar", margin_top=28)
+ui.html(ui.label("MAR by series", margin_top=28)
         + f"<div style='display:flex; align-items:flex-end; gap:{gap}; height:150px; margin-top:12px; border-bottom:1px solid {ui.STEEL}'>{bars}</div>"
         + f"<div style='display:flex; gap:{gap}; margin-top:6px'>{labs}</div>"
         + ui.legend([(ui.swatch(ui.BLUE), "Series MVP"), (ui.swatch(ui.STEEL), "Other series"),
@@ -122,8 +133,7 @@ with c1:
     ui.html(ui.label("Where the MAR comes from", margin_top=12) + f"<div style='margin-top:10px'>{rows}</div>"
             f"<div style='display:grid; grid-template-columns:140px minmax(0,1fr) 52px; gap:10px; padding-top:8px; border-top:1px solid {ui.RULE}; margin-top:4px'>"
             f"<span style='font-size:13px; font-weight:600'>Total MAR</span><span></span><span style='text-align:right; font-size:14px; font-weight:600'>{ui.sg(pm.mar.sum())}</span></div>"
-            + ui.note("MAR combines slaying, objective play and playmaking into one number, calibrated on real results. The grey row is "
-                      "Replacement Credit: earned on every map, so it grows with maps played. Hover a row for what's in it.", 10, 12))
+            + ui.note("Gray: Replacement Credit, earned on every map, so it grows with maps played.", 10, 12))
 with c2:
     d = pm.sort_values(["title", "seq"]).reset_index(drop=True)
     roll = d.mar.rolling(5, min_periods=3).mean()
@@ -139,8 +149,26 @@ with c2:
     ui.html(ui.label("Form · 5-map rolling MAR", margin_top=12))
     st.plotly_chart(fig, config=ui.PLOT_CONFIG, width="stretch")
     ui.html(ui.legend([(ui.swatch(ui.INK, 18, 3), "5-map average"), (ui.swatch(ui.mix(ui.STEEL, ui.BG, .25), 8, 8, True), "Single map"),
-                       (f"<span style='width:18px; border-top:1px dashed {ui.BLUE}; display:inline-block'></span>", "Season average")])
-            + ui.note("Above the dashed line means playing better than usual. Hover or tap for each map.", 6, 12))
+                       (f"<span style='width:18px; border-top:1px dashed {ui.BLUE}; display:inline-block'></span>", "Season average")]))
+
+# ---------------- What Stands Out: each finding, and what shows it
+if RD:
+    items = []
+    for q in RD:
+        if q["kind"] == "maps":
+            h = FK.pick_head(q["title"], "Played 2 or more times") + FK.pick_maps([(m_, R.MODE[mo_], *r_) for m_, mo_, *r_ in q["rows"]], at=(q["at"][0], R.MODE[q["at"][1]]))
+        elif q["kind"] == "modes":
+            h = FK.pick_head(q["title"], f"{n} map{'' if n == 1 else 's'}") + FK.pick_bars(
+                sorted(((R.MODE[m_], k_ / max(d_, 1), f"{k_ / max(d_, 1):.2f}", f"{k_:.0f} kills, {d_:.0f} deaths") for m_, k_, d_ in q["rows"]), key=lambda t: -t[1]), None, name_w=80)
+        elif q["kind"] == "worth":
+            low = min(v_ for _, v_, *_ in q["rows"]) < 0
+            h = FK.pick_head(q["title"], "Map wins added over a fill-in") + FK.pick_bars(q["rows"], who, val_w=58, centre=0 if low else None)
+        else:
+            h = FK.pick_head(q["title"], data.season_label(season)) + FK.pick_bars(q["rows"], who)
+        items.append((q["text"], q["sub"], h))
+    ui.html(f"<section id='what-stands-out' style='margin-top:44px'><div style='display:flex; justify-content:space-between; align-items:baseline; gap:12px; flex-wrap:wrap; padding-bottom:8px; "
+            f"border-bottom:2px solid {ui.INK}'><div role='heading' class='cb-h2' style='font-weight:300; font-size:34px'>What Stands Out</div>" "</div>"
+            + FK.picks(items, f"plws_{FK._slug(who)}_{FK._slug(season)}") + "</section>")
 
 # ---------------- Slaying
 k, dd = int(pm.kills.sum()), int(pm.deaths.sum())
@@ -185,9 +213,9 @@ for mo in ["HP", "SND", "OVL", "HJ"]:
         stt = base
         col = ("Obj", "objective_kills", lambda v: "—" if v != v else str(int(v)))
     name = {"HP": "Hardpoint", "SND": "Search and Destroy", "OVL": "Overload", "HJ": "Hijack"}[mo]
-    section(name, f"{nm} maps" + (" · small sample" if nm < 5 else ""), kp, stt)
+    section(name, f"{nm} map{'' if nm == 1 else 's'}" + (" · small sample" if nm < 5 else ""), kp, stt)
     ui.html("<div style='height:14px'></div>")       # breathing room between the stat line and the map list
-    with st.expander(f"Show All {nm} Maps"):
+    with st.expander("Show the Map" if nm == 1 else f"Show All {nm} Maps"):
         kds = list((m.kills / m.deaths.clip(lower=1)).round(2)); mars = list(m.mar)
         rows = []
         for r in m.sort_values(["title", "seq"], ascending=False).itertuples():
@@ -198,7 +226,26 @@ for mo in ["HP", "SND", "OVL", "HJ"]:
                          {"v": ui.sg(r.mar, 2), "bg": b[0], "fg": b[1], "w": 600}])
         ui.html(ui.table_pc([("Series", "left"), ("Map", "left"), ("Result", "left"), ("K-D", "right"), ("K/D", "right"), ("Dmg", "right"),
                              (col[0], "right"), ("MAR", "right")], rows, [1, 2, 4, 7], f"plmaps_{mo}", min_width=560, cell_pad="9px 6px")
-                + ui.note("K/D and MAR shaded against this player's own maps in this mode: " + ui.better() + ".", 6, 12))
+                + ui.note("K/D and MAR are shaded against their own maps in this mode: " + ui.better() + ".", 6, 12))
+
+# ---------------- Film Tape: what the recordings show about this player (only maps with a VOD)
+if VOD:
+    v = F.fights(VOD)["players"].get(who, {})
+    ok_, od_ = v.get("open_k", 0), v.get("open_d", 0)
+    dd_, kk_ = v.get("deaths", 0), v.get("kills", 0)
+    rng_ = [v.get(k_, 0) for k_ in ("close", "mid", "long")]
+    pa = F.pace(VOD).get(who)
+    nv = len(VOD)
+    mk = (v.get("doubles", 0) + v.get("triples", 0) + v.get("quads", 0)) / nv
+    section("Film Tape", f"From {nv} map{'' if nv == 1 else 's'} with a VOD" + (" · small sample" if nv < F.SMALL else ""),
+            [(ui.pct(ok_ / (ok_ + od_)) if ok_ + od_ else "—", "Opening duels won", ui.BLUE),
+             (ui.pct(v.get("traded", 0) / dd_) if dd_ else "—", "Deaths traded", ui.INK),
+             (ui.pct(v.get("avenged", 0) / v["avenge_n"]) if v.get("avenge_n") else "—", "Teammates traded", ui.INK),
+             (ui.mmss(v["life"]) if v.get("life") else "—", "Average life", ui.INK)],
+            [(f"{mk:.1f}", "Multi-kills per map"), (f"{pa['pace']:.2f}" if pa else "—", "Pace (1.00 = average)")]
+            + ([(ui.pct(rng_[i] / sum(rng_)), f"{lab} range kills") for i, lab in enumerate(("Close", "Mid", "Long"))] if sum(rng_) else []))
+    ui.html(ui.note("From the VODs. Everything above comes from the scoreboards.", 12, 12))
+    FK.adv_button("Full Scouting Report in Visualizations →", key="pl_scout", top=20, scout=who)
 
 # ---------------------------------------------------------------- clips
 def _clips(name):

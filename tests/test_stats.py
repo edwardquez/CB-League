@@ -38,7 +38,7 @@ def test_kd_and_rivalry():
 
 def test_ratings():
     r, _ = E.ratings()
-    assert r == {"Arath": 1704, "Carl": 1676, "Miguel": 1497, "Sal": 1458, "Jason": 1412, "Vera": 1519, "Fonz": 1296, "Ed": 1760}
+    assert r == {"Arath": 1707, "Carl": 1680, "Miguel": 1492, "Sal": 1461, "Jason": 1413, "Vera": 1522, "Fonz": 1295, "Ed": 1761}
 
 
 def test_radar():
@@ -55,7 +55,7 @@ def test_finishing():
 
 def test_projection():
     r = projections.project(E.pm, "Arath", "HP", "Den")
-    assert abs(r["kills"]["e"] - 37.3) < 0.3
+    assert abs(r["kills"]["e"] - 35.8) < 0.3
     assert r["kills"]["lo"] <= 30 and r["kills"]["hi"] >= 44
 
 

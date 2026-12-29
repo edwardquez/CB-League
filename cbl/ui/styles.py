@@ -26,8 +26,9 @@ DAWN = dict(
     steel="#73898F", muted="#465962", rule="#BCC9CA", rule2="#A9B9BB", track="#C7D2D2", pale="#EEF2F0", rust="#B8482A",
     on="#F4F6F4", amber="#F0CBAE", hl="#FBEFC2",
     ramp=["#EEF2F0", "#C0D0D4", "#8AA7B2", "#4E7787", "#1C4A5E"],
-    wash="rgba(221,226,222,.3)", feather="0 0 56px 40px", side1="rgba(205,216,216,.93)", side2="rgba(205,216,216,.88)",
-    shadow="0 1px 0 rgba(255,255,255,.45)", grain=".1", blend="multiply", tip_shadow="rgba(31,47,55,.2)",
+    wash="rgba(221,226,222,.2)", feather="0 0 22px 10px", glass="rgba(233,238,236,.62)", glass2="rgba(233,238,236,.46)",
+    vignette="rgba(31,47,55,.13)", side1="rgba(205,216,216,.93)", side2="rgba(205,216,216,.88)",
+    shadow="0 1px 0 rgba(255,255,255,.45)", tip_shadow="rgba(31,47,55,.2)",
     team=["#1F2F37", "#1C4A5E", "#73898F", "#2A3B43"])
 # Pastel Night Shade (dark): the sidebar's deep indigo as the page colour, subtle oil-pastel strokes, embers.
 SHADE = dict(
@@ -35,18 +36,20 @@ SHADE = dict(
     steel="#7F9DB3", muted="#B2C2CE", rule="#24395A", rule2="#2E4A6E", track="#16243F", pale="#14213C", rust="#EE7350",
     on="#0B1428", amber="#7A5A1C", hl="#3A3220",
     ramp=["#16243F", "#1D3C5A", "#285A7A", "#4A8DAD", "#86C4DE"],
-    wash="rgba(13,22,42,.42)", feather="0 0 28px 20px", side1="rgba(6,10,24,.9)", side2="rgba(6,10,24,.86)",
-    shadow="0 1px 3px rgba(4,8,22,.7)", grain=".2", blend="overlay", tip_shadow="rgba(0,0,0,.5)",
+    wash="rgba(13,22,42,.3)", feather="0 0 16px 8px", glass="rgba(18,29,54,.68)", glass2="rgba(18,29,54,.5)",
+    vignette="rgba(2,5,14,.42)", side1="rgba(6,10,24,.9)", side2="rgba(6,10,24,.86)",
+    shadow="0 1px 3px rgba(4,8,22,.7)", tip_shadow="rgba(0,0,0,.5)",
     team=["#EEF0EA", "#7CC0DE", "#7F9DB3", "#C9D6DF"])
 
 _NAMES = {"BG": "bg", "PANEL": "panel", "INK": "ink", "SLATE": "slate", "BLUE": "blue", "STEEL": "steel", "MUTED": "muted",
           "RULE": "rule", "RULE2": "rule2", "TRACK": "track", "PALE": "pale", "RUST": "rust", "LIGHT": "on", "ON": "on",
-          "NAVON": "navon", "AMBER": "amber", "HL": "hl", "SIDE": "side", "WASH": "wash"}
+          "NAVON": "navon", "AMBER": "amber", "HL": "hl", "SIDE": "side", "WASH": "wash", "GLASS": "glass", "GLASS2": "glass2"}
 
 
 def is_dark() -> bool:
+    """Dark is how the app opens; the switch in the sidebar changes it for the visit."""
     try:
-        return bool(st.session_state.get("_dark", False))
+        return bool(st.session_state.get("_dark", True))
     except Exception:          # outside a Streamlit run (tests, scripts)
         return False
 
@@ -65,17 +68,21 @@ def __getattr__(name: str):
 FONT = "'Hanken Grotesk', system-ui, sans-serif"
 _FONT_URL = "https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@200;300;400;500;600;700&display=swap"
 _FX = json.loads((Path(__file__).with_name("theme_fx.json")).read_text())
-_GRAIN = ("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='300' height='300'><filter id='g'>"
-          "<feTurbulence type='fractalNoise' baseFrequency='.95' numOctaves='3' stitchTiles='stitch'/><feColorMatrix type='saturate' values='0'/>"
-          "</filter><rect width='100%25' height='100%25' filter='url(%23g)'/></svg>")
+
+def _rgb(hx: str) -> str:
+    """'#E9EEEC' → 'rgb(233, 238, 236)', the way the browser writes a colour back into an element's style."""
+    h = hx.lstrip("#")
+    return f"rgb({int(h[0:2], 16)}, {int(h[2:4], 16)}, {int(h[4:6], 16)})"
 
 
 def _shimmer(key: str) -> str:
     """Embers that pulse and drift, and light that runs along a few of the texture's spokes. The layer covers the
-    window the same way the background image does (cover, centred), so the glints stay on their spokes."""
+    window the same way the background image does (cover, centred), so the glints stay on their spokes.
+    These are the starting points: motion.js takes over in the browser, letting each ember burn out and a new one start
+    at a random spot near the warm parts of the painting, and running the light along a random spoke at random gaps."""
     fx = _FX[key]; a = fx["aspect"]; phone = key.endswith("phone")
     # on a desktop the sidebar covers the left edge of the picture: no embers behind it
-    em = "".join(f"<i class='{c}' style='left:calc(var(--W) * {x}); top:calc(var(--H) * {y}); --c:{col}; --s:{s}px; --d:{d}s; --dl:{dl}s; --rise:{r}s'></i>"
+    em = "".join(f"<i class='{c}' data-x='{x}' data-y='{y}' style='left:calc(var(--W) * {x}); top:calc(var(--H) * {y}); --c:{col}; --s:{s}px; --d:{d}s; --dl:{dl}s; --rise:{r}s'></i>"
                  for c, x, y, col, s, d, dl, r in fx["embers"] if phone or x > .14)
     sw = "".join(f"<span class='{c}' style='left:calc(var(--W) * {x}); top:calc(var(--H) * {y}); width:calc(var(--W) * {L}); transform:rotate({ang}deg); "
                  f"--len:calc(var(--W) * {L}); --sd:{sd}s; --sdur:{sdur}s; height:{hh}px; margin-top:{-hh / 2:.0f}px'><b></b></span>"
@@ -84,26 +91,49 @@ def _shimmer(key: str) -> str:
             f"--H:max(100vh, {100 / a:.2f}vw)'>{sw}{em}</div>")
 
 
+def _tex(name: str) -> str:
+    """Address of a background image, tagged with the file's last-changed time (…/dawn-desk.webp?v=1734500000).
+    Browsers keep images by their address, so after the file is replaced the tag changes and every browser fetches
+    the new one, while an unchanged file keeps its tag and stays in the browser's cache."""
+    from cbl.config import ROOT
+    try:
+        v = f"?v={int((ROOT / 'static' / 'theme' / name).stat().st_mtime)}"
+    except OSError:
+        v = ""
+    return f"app/static/theme/{name}{v}"
+
+
+MOON = ("url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E"
+        "%3Cpath d='M20.6 14.9A9 9 0 0 1 9.1 3.4a.6.6 0 0 0-.8-.7 9.9 9.9 0 1 0 13 13 .6.6 0 0 0-.7-.8Z'/%3E%3C/svg%3E\")")
+
+
 def _css(c: dict, dark: bool) -> str:
     mode = "shade" if dark else "dawn"
     v = "".join(f"--cb-{k}:{c[k]};" for k in ("bg", "panel", "side", "navon", "ink", "slate", "blue", "steel", "muted", "rule",
                                                "rule2", "track", "pale", "rust", "on", "wash"))
-    tex = "app/static/theme"
+    t = {f"{k}{x}": _tex(f"{mode}-{k}{x}.webp") for k in ("desk", "phone") for x in ("", "@2x")}
     return f"""
-<style>
+<style>/* cb-keep:base (the mark keep.js looks for) */
 @import url('{_FONT_URL}');
 :root {{ {v} color-scheme: {'dark' if dark else 'light'}; }}
 .cb {{ font-family: {FONT}; }}
 /* ---- page ground: the painted texture, fixed behind everything ---- */
-.stApp {{ background: url({tex}/{mode}-desk.webp) center / cover no-repeat fixed, {c['bg']}; color: {c['ink']}; }}
-@media (max-width: 640px) {{ .stApp {{ background-image: url({tex}/{mode}-phone.webp); }} }}
+html, body {{ background: {c['bg']} !important; }}   /* past the page's edge, when a phone's scroll bounces */
+.stApp {{ background: {c['bg']}; color: {c['ink']}; isolation: isolate; color-scheme: {'dark' if dark else 'light'} !important; }}
+/* the painting on its own fixed layer; a soft vignette over it frames the page. Its fibres are drawn at 4K, colour and contrast included,
+   so nothing is laid over it or filtered here (a filter or a film grain on a layer this size softens it and costs every repaint) */
+.stApp::before, .stApp::after {{ content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; }}
+.stApp::before {{ background: url({t['desk']}) center / cover no-repeat;
+  background-image: image-set(url({t['desk']}) 1x, url({t['desk@2x']}) 2x); }}
+/* sharp screens and big monitors get the 4K painting (its fibres drawn at that size) */
+@media (min-width: 1921px) {{ .stApp::before {{ background-image: url({t['desk@2x']}); }} }}
+.stApp::after {{ background: radial-gradient(ellipse 75% 70% at 50% 45%, transparent 55%, {c['vignette']} 100%); }}
+@media (max-width: 640px) {{ .stApp::before {{ background-image: image-set(url({t['phone']}) 1x, url({t['phone@2x']}) 2x); }} }}
 [data-testid="stHeader"] {{ background: transparent; }}
 [data-testid="stMain"] {{ position: relative; z-index: 1; }}
 [data-testid="stMainBlockContainer"] {{ max-width: 1040px; padding-top: 2rem; padding-bottom: 5rem; }}
 .cb {{ line-height: normal; }}
 .cb table[style*="border-spacing"] td, .cb table[style*="border-spacing"] th {{ line-height: 1.6; }}
-.cb-grain {{ position: fixed; inset: 0; pointer-events: none; z-index: 999990; opacity: {c['grain']}; mix-blend-mode: {c['blend']};
-  background: url("{_GRAIN}"); }}
 /* ---- shimmer ---- */
 .cb-shim {{ position: fixed; left: 50%; top: 50%; width: var(--W); height: var(--H); transform: translate(-50%, -50%); overflow: hidden;
   pointer-events: none; z-index: -1; }}
@@ -123,6 +153,10 @@ def _css(c: dict, dark: bool) -> str:
   transform: translateX(-160px); opacity: 0; animation: sweep var(--sdur) cubic-bezier(.45,0,.4,1) var(--sd) infinite; will-change: transform, opacity; }}
 @keyframes sweep {{ 0% {{ transform: translateX(-160px); opacity: 0; }} 4% {{ opacity: 1; }} 22% {{ transform: translateX(var(--len)); opacity: 0; }} 100% {{ transform: translateX(var(--len)); opacity: 0; }} }}
 .cb-shim .sweep.rare b {{ animation-name: sweepRare; }}
+/* motion.js running: it lights the embers and runs the sweeps itself, at random */
+.cb-shim.cb-live > .emb:not(.live) {{ display: none; }}
+.cb-shim.cb-live .emb.live {{ animation: none; opacity: 0; will-change: opacity, transform; }}
+.cb-shim.cb-live .sweep b {{ animation: none; opacity: 0; }}
 @keyframes sweepRare {{ 0% {{ transform: translateX(-160px); opacity: 0; }} 2% {{ opacity: .6; }} 10% {{ transform: translateX(var(--len)); opacity: 0; }} 100% {{ transform: translateX(var(--len)); opacity: 0; }} }}
 {'' if dark else '''
 .cb-shim .emb { --s2: calc(var(--s) * 1.6); width: var(--s2); height: var(--s2); background: #fff;
@@ -135,7 +169,17 @@ def _css(c: dict, dark: bool) -> str:
 /* ---- sidebar ---- */
 [data-testid="stSidebar"] {{ background: linear-gradient(180deg, {c['side1']}, {c['side2']}) !important; border-right: 1px solid {'rgba(120,140,145,.35)' if not dark else 'rgba(54,85,122,.6)'}; }}
 [data-testid="stSidebar"] > div {{ background: transparent; }}
-@media (min-width: 641px) {{ [data-testid="stSidebar"][data-collapsed="false"] {{ width: 256px !important; min-width: 256px !important; max-width: 256px !important; }} }}
+/* It slides over the page without the page being laid out again on every frame of the slide. Streamlit grows and shrinks the menu's own width,
+   and with it the page beside it, sixty times a second: every table, chart and map on it re-fitted each time. Here the menu keeps its width
+   and only moves; on a computer the page takes its new width once, and keep.js glides it over; on a phone the menu lies over the page */
+.stApp [data-testid="stSidebar"] {{ --side: 256px; position: absolute !important; left: 0; top: 0; height: 100% !important;
+  width: var(--side) !important; min-width: var(--side) !important; max-width: var(--side) !important; transition: transform .3s cubic-bezier(.3,.1,.2,1) !important; }}
+.stApp [data-testid="stSidebar"][data-collapsed="true"] {{ transform: translateX(calc(-1 * var(--side) - 24px)) !important; }}
+@media (min-width: 769px) {{ [data-testid="stSidebar"][data-collapsed="false"] ~ div [data-testid="stMain"] {{ padding-left: 256px; }}
+  #cb-lights {{ clip-path: inset(0 0 0 0); }}
+  [data-testid="stSidebar"][data-collapsed="false"] ~ div #cb-lights {{ clip-path: inset(0 0 0 256px); transition: clip-path 0s .3s; }} }}
+@media (max-width: 768px) {{ .stApp [data-testid="stSidebar"] {{ --side: 300px; background: linear-gradient(180deg, {c['side1']}, {c['side2']}), {c['bg']} !important; }}
+  [data-testid="stSidebar"][data-collapsed="false"] ~ div {{ pointer-events: none; }} }}   /* (a tap beside the open menu only closes it) */
 [data-testid="stSidebarContent"] {{ display: flex; flex-direction: column; }}
 [data-testid="stSidebarHeader"] {{ order: 0; }}
 [data-testid="stSidebarHeader"]::before {{ content: "CB LEAGUE"; font-family: {FONT}; font-size: 11px; font-weight: 600; letter-spacing: 2.5px;
@@ -144,6 +188,11 @@ def _css(c: dict, dark: bool) -> str:
 [data-testid="stSidebarNav"] {{ order: 1; }}
 [data-testid="stSidebarUserContent"] {{ order: 2; padding-top: 0 !important; }}
 [data-testid="stSidebarNavSeparator"] {{ display: none; }}
+/* the sidebar's groups: headed like the app's labels (small capitals, muted), with room above each */
+[data-testid="stNavSectionHeader"] {{ font-family: {FONT}; font-size: 11px !important; font-weight: 600 !important; letter-spacing: 1.4px;
+  text-transform: uppercase; color: {c['muted']} !important; margin: 18px 0 6px !important; padding: 0 10px !important; min-height: 0 !important; }}
+[data-testid="stNavSectionHeader"]:first-child {{ margin-top: 4px !important; }}
+[data-testid="stNavSectionHeader"] * {{ font-size: inherit !important; color: inherit !important; font-weight: inherit !important; }}
 [data-testid="stSidebarContent"] {{ padding: 12px 16px 32px !important; scrollbar-gutter: auto !important; }}
 [data-testid="stSidebarHeader"] {{ padding: 8px 0 14px 0 !important; margin: 0 !important; height: auto !important; min-height: 0 !important; }}
 [data-testid="stSidebarNav"], [data-testid="stSidebarNavItems"] {{ margin: 0 !important; padding: 0 !important; width: 100% !important; }}
@@ -178,14 +227,25 @@ h1, h2, h3, h4 {{ font-family: {FONT} !important; color: {c['ink']}; }}
 /* a table inside a side-scroll box: the box would clip the soft edge into a hard border, so the box carries the wash instead */
 .cb div[style*="overflow-x"]:has(> table) {{ background: {c['wash']}; box-shadow: {c['feather']} {c['wash']}; }}
 .cb div[style*="overflow-x"] > table::before {{ display: none; }}
+/* ---- cards: clear tinted glass. The painting stays sharp through them (frosting it blurred the paper, and blurring what's behind a card
+   is the most a browser is ever asked to do while a page scrolls) ---- */
+/* (the page writes the panel colour into each card's style, which the browser keeps as rgb(…)) */
+[data-testid="stMain"] [style*="background: {_rgb(c['panel'])}"] {{
+  background: {c['glass']} !important; }}
+[data-testid="stMain"] .cb-fig[style*="background: {_rgb(c['panel'])}"]::before {{ display: none; }}
 .cb table {{ border: none; border-collapse: collapse; }}
 .cb th, .cb td {{ border: none !important; }}
+.cb tr {{ border-color: {c['rule']} !important; }}   /* (Streamlit's own line colour is the light page's) */
 /* ---- controls: translucent, thin border, darker border on hover ---- */
 div[data-testid="stSegmentedControl"] button, div[data-testid="stButton"] button {{ font-family: {FONT}; }}
 button[data-testid^="stBaseButton-secondary"], [data-testid="stDownloadButton"] button, [data-testid="stPopover"] button,
 button[data-testid="stBaseButton-tertiary"] {{ background: transparent; border-color: {c['rule2']}; color: {c['ink']}; }}
 button[data-testid^="stBaseButton-secondary"]:hover, [data-testid="stDownloadButton"] button:hover, [data-testid="stPopover"] button:hover {{
   border-color: {c['ink']}; color: {c['ink']}; background: transparent; }}
+/* a link to another page that sits with buttons is one of them */
+[class*="st-key-cblink_"] [data-testid="stPageLink-NavLink"] {{ justify-content: center; min-height: 40px; box-sizing: border-box; padding: 4px 12px; border: 1px solid {c['rule2']}; border-radius: 2px; background: transparent; }}
+[class*="st-key-cblink_"] [data-testid="stPageLink-NavLink"]:hover {{ border-color: {c['ink']}; background: transparent; }}
+[class*="st-key-cblink_"] [data-testid="stPageLink-NavLink"] p {{ color: {c['ink']}; font-weight: 400; white-space: nowrap; }}
 button[data-testid^="stBaseButton-secondary"]:disabled {{ color: {c['muted']}; opacity: .55; }}
 button[data-testid^="stBaseButton"] p {{ color: inherit; }}
 button[data-testid^="stBaseButton-primary"]:not(:disabled), button[data-testid^="stBaseButton-primary"]:not(:disabled):focus,
@@ -196,7 +256,12 @@ button[data-testid^="stBaseButton-primary"]:disabled {{ background: transparent 
 button[data-testid^="stBaseButton-primary"]:disabled p {{ color: {c['muted']} !important; }}
 button[data-variant="segmented_control"] {{ background: transparent; border-color: {c['rule2']}; color: {c['ink']}; min-height: 38px; }}
 button[data-variant="segmented_control"] p {{ color: {c['ink']}; }}
-button[data-variant="segmented_control"][aria-checked="false"]:hover {{ border-color: {c['ink']}; background: transparent; z-index: 1; }}
+/* Streamlit clears the side of a button that touches the picked one (the picked one's own edge covers it). When a row of
+   buttons wraps onto a second line that side is left bare, so every button keeps all four sides, the picked one on top */
+button[data-variant="segmented_control"] {{ position: relative; }}
+button[data-variant="segmented_control"][aria-checked="false"] {{ border-color: {c['rule2']} !important; }}
+button[data-variant="segmented_control"][aria-checked="true"] {{ z-index: 1; }}
+button[data-variant="segmented_control"][aria-checked="false"]:hover {{ border-color: {c['ink']} !important; background: transparent; z-index: 2; }}
 button[data-variant="pills"] {{ border-radius: 2px !important; background: transparent; border-color: {c['rule2']}; color: {c['ink']}; }}
 button[data-variant="pills"] p {{ color: {c['ink']}; }}
 button[data-variant="pills"]:not([aria-pressed="true"]):not([aria-checked="true"]):hover {{ border-color: {c['ink']}; }}
@@ -231,10 +296,15 @@ input::placeholder, textarea::placeholder {{ color: {c['muted']} !important; -we
 [data-testid="stNumberInputContainer"] button {{ background: transparent; color: {c['ink']}; border-color: {c['rule2']}; }}
 [data-testid="stNumberInputContainer"] button:hover {{ background: {c['navon']}; }}
 [data-testid="stSelectboxVirtualDropdown"], [data-testid="stSelectboxVirtualDropdown"] > div {{ background: {c['panel']} !important; }}
+[data-testid="stSelectboxVirtualDropdown"] {{ border-color: {c['rule']} !important; box-shadow: 0 4px 16px rgba(0,0,0,.16) !important; }}
 [data-baseweb="popover"] > div, [data-baseweb="popover"] ul, [data-baseweb="menu"], [role="listbox"] {{ background: {c['panel']} !important; }}
 [data-baseweb="popover"] li, [role="option"] {{ color: {c['ink']} !important; background: {c['panel']}; }}
 [data-baseweb="popover"] li:hover, [role="option"][aria-selected="true"], [role="option"]:hover {{ background: {c['navon']} !important; }}
-[data-testid="stPopoverBody"] {{ background: {c['panel']} !important; border-color: {c['rule']} !important; color: {c['ink']}; }}
+/* one highlight per option: the row's own (above); Streamlit's inner box would draw a second, inset one */
+[role="option"] > div, [data-baseweb="popover"] li > div {{ background: transparent !important; border-radius: 0 !important; box-shadow: none !important; }}
+[data-testid="stPopoverBody"] {{ background: {c['panel']} !important; border-color: {c['rule']} !important; color: {c['ink']}; box-shadow: 0 4px 16px rgba(0,0,0,.16) !important; }}
+[data-testid="stElementToolbar"] > div, [data-testid="stElementToolbarButtonContainer"], div:has(> [data-testid="stElementToolbarButton"]) {{ background: {c['panel']} !important; color: {c['muted']} !important; }}
+[data-testid="stElementToolbarButton"], [data-testid="stElementToolbarButton"] * {{ color: {c['muted']} !important; }}
 /* expanders, forms, uploads, alerts */
 [data-testid="stExpander"] details {{ border-color: {c['rule2']}; background: transparent; }}
 [data-testid="stExpander"] summary {{ color: {c['ink']}; background: transparent !important; }}
@@ -246,14 +316,20 @@ input::placeholder, textarea::placeholder {{ color: {c['muted']} !important; -we
 [data-testid="stFileUploaderDropzone"] {{ background: {c['wash']}; border: 1px dashed {c['steel']}; color: {c['ink']}; }}
 [data-testid="stFileUploaderDropzone"] * {{ color: {c['ink']}; }}
 [data-testid="stFileUploaderDropzoneInstructions"] span, [data-testid="stFileUploaderDropzoneInstructions"] small {{ color: {c['muted']}; }}
+[data-testid="stFileChip"] {{ background: {c['wash']} !important; border: 1px solid {c['steel']}; }}
+[data-testid="stFileChip"] > div:first-child {{ background: transparent !important; }}
 [data-testid="stAlertContainer"] {{ background: {c['panel']}; color: {c['ink']}; border: 1px solid {c['rule2']}; }}
 [data-testid="stAlertContainer"] * {{ color: {c['ink']}; }}
 [data-testid="stCode"] pre, [data-testid="stCode"] code {{ background: {c['panel']} !important; color: {c['ink']} !important; }}
 [data-testid="stCheckbox"] label span, [data-testid="stRadio"] label span {{ border-color: {c['steel']}; }}
 [data-testid="stTooltipIcon"] svg {{ color: {c['muted']}; }}
 [data-testid="stSpinner"] * {{ color: {c['muted']}; }}
-/* the Dark mode switch */
-[data-testid="stToggle"] label p, .st-key-cb_dark label p {{ font-size: 14px; color: {c['ink']}; }}
+/* the Dark mode switch: a moon beside it. The words stay in the page for screen readers, at no size */
+[data-testid="stToggle"] label p {{ font-size: 14px; color: {c['ink']}; }}
+.st-key-cb_dark label {{ align-items: center; }}
+.st-key-cb_dark label p {{ font-size: 0 !important; line-height: 0; }}
+.st-key-cb_dark label p::before {{ content: ""; display: block; width: 19px; height: 19px; background: {c['ink']};
+  -webkit-mask: {MOON} center / contain no-repeat; mask: {MOON} center / contain no-repeat; }}
 .st-key-cb_dark label > div:first-of-type {{ background: {c['rule2']} !important; }}
 .st-key-cb_dark label[data-selected="true"] > div:first-of-type {{ background: {c['blue']} !important; }}
 .st-key-cb_dark label > div:first-of-type > div {{ background: {c['bg']} !important; box-shadow: 0 1px 2px rgba(0,0,0,.25); }}
@@ -261,7 +337,8 @@ input::placeholder, textarea::placeholder {{ color: {c['muted']} !important; -we
 .cb-tap {{ position: relative; cursor: pointer; outline: none; -webkit-tap-highlight-color: transparent; }}
 .cb-tap:hover, .cb-tap:focus {{ z-index: 30; }}
 .cb-tip {{ display: none; position: absolute; bottom: calc(100% + 8px); left: 50%; transform: translateX(-50%);
-  width: max-content; max-width: 250px; padding: 8px 10px; background: {c['ink']}; color: {c['panel']}; font-size: 13px;
+  width: max-content; max-width: 250px; padding: 8px 10px; background: color-mix(in srgb, {c['ink']} 84%, transparent);
+  -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); color: {c['panel']}; font-size: 13px;
   font-weight: 400; line-height: 1.4; text-align: left; text-transform: none; letter-spacing: 0; white-space: normal;
   text-wrap: pretty; z-index: 40; pointer-events: none; box-shadow: 0 4px 14px {c['tip_shadow']}; text-shadow: none !important; }}
 .cb-tip * {{ color: {c['panel']} !important; text-shadow: none !important; }}
@@ -269,6 +346,14 @@ input::placeholder, textarea::placeholder {{ color: {c['muted']} !important; -we
 .cb-tip.l {{ left: 0; transform: none; }} .cb-tip.r {{ left: auto; right: 0; transform: none; }}
 .cb-tip.below {{ bottom: auto; top: calc(100% + 8px); }}
 .cb-tap:hover .cb-tip, .cb-tap:focus .cb-tip, .cb-tap:focus-within .cb-tip {{ display: block; }}
+/* computers: motion.js copies the open box into one floating box on the page itself, beside the pointer, so no table's
+   scroll box or the page edge can ever clip it. The original isn't drawn at all then: hidden but still there, it could reach
+   past a table's edge and give it a scrollbar, and the table would jump as the pointer moved over it */
+.cb-tip.cb-tip-float {{ position: fixed; display: block; visibility: hidden; transform: none; bottom: auto; right: auto; z-index: 100000;
+  font-family: {FONT}; }}
+.cb-tip.cb-tip-float.on {{ visibility: visible; }}
+html.cb-floating .cb-tip:not(.cb-tip-float) {{ display: none !important; }}
+@media (hover: hover) and (min-width: 641px) {{ .cb-tap:focus:not(:focus-visible):not(:hover) .cb-tip:not(.cb-tip-float) {{ display: none; }} }}
 /* phones: a tapped cell's details show in a bar pinned to the bottom of the screen, so a scrolling grid can never clip them */
 @media (max-width: 640px) {{
   .cb-tip, .cb-tip.l, .cb-tip.r, .cb-tip.below {{ position: fixed; top: auto; left: 12px; right: 12px;
@@ -278,8 +363,13 @@ input::placeholder, textarea::placeholder {{ color: {c['muted']} !important; -we
 .cb-row:hover {{ background: {c['navon']}; }}
 @media (max-width: 640px) {{
   [data-testid="stMainBlockContainer"] {{ padding-top: 60px; padding-left: 16px; padding-right: 16px; }}
-  [data-testid="stHeader"]::after {{ content: "CB LEAGUE"; position: absolute; left: 60px; top: 0; height: 52px; display: flex; align-items: center;
+  [data-testid="stHeader"]::after {{ content: "CB LEAGUE"; position: absolute; left: 60px; top: 0; height: 60px; display: flex; align-items: center;
     font-size: 11px; font-weight: 600; letter-spacing: 2.5px; color: {c['ink']}; pointer-events: none; }}
+  /* once the page has scrolled (motion.js marks it), the bar with the menu button frosts over, so what scrolls under it
+     doesn't run through its words. The Wrapped page hides the bar itself */
+  [data-testid="stHeader"]::before {{ content: ""; position: absolute; inset: 0; opacity: 0; transition: opacity .2s; pointer-events: none;
+    background: color-mix(in srgb, {c['bg']} 80%, transparent); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); border-bottom: 1px solid {c['rule']}; }}
+  html.cb-scrolled .stApp:not(:has(.st-key-wr_stage)) [data-testid="stHeader"]::before {{ opacity: 1; }}
   .st-key-cb_head [data-testid="stColumn"]:last-child {{ margin-top: 14px; }}
   .cb-kpi {{ padding: 14px 0 10px !important; }}
   .cb-kpi-n {{ font-size: 36px !important; }}
@@ -291,6 +381,50 @@ input::placeholder, textarea::placeholder {{ color: {c['muted']} !important; -we
     margin-bottom: 0 !important; padding-bottom: 2px; }}
   .st-key-pv_outlook_row [data-testid="stMarkdownContainer"]:has(.cb-h2) {{ margin-bottom: 0 !important; padding-bottom: 10px !important; }}
 }}
+/* between a phone and a full-size screen: the season picker keeps the room its words need, going under the title where there isn't any beside it */
+@media (min-width: 641px) and (max-width: 1240px) {{
+  .st-key-cb_head [data-testid="stHorizontalBlock"] {{ flex-wrap: wrap !important; row-gap: 22px !important; }}
+  .st-key-cb_head [data-testid="stColumn"]:first-child {{ flex: 1 1 320px !important; min-width: min(100%, 320px) !important; }}
+  .st-key-cb_head [data-testid="stColumn"]:last-child {{ flex: 0 0 244px !important; width: 244px !important; min-width: 0 !important; }}
+  /* a button in a narrow column puts its words on a second line instead of cutting them */
+  [data-testid="stMain"] :is([data-testid="stButton"], [data-testid="stDownloadButton"]) .stMarkdownEllipsis,
+  [data-testid="stMain"] :is([data-testid="stButton"], [data-testid="stDownloadButton"]) .stMarkdownEllipsis p {{ white-space: normal !important;
+    overflow: visible !important; text-overflow: clip !important; }}
+  [data-testid="stMain"] :is([data-testid="stButton"], [data-testid="stDownloadButton"]) button {{ padding-left: 10px; padding-right: 10px; }}
+}}
+@media (min-width: 641px) and (max-width: 1040px) {{ .cb-h1 {{ font-size: 50px !important; }} }}
+@media (min-width: 641px) and (max-width: 1000px) {{ .stApp [class*="st-key-skfull_"] [data-testid="stButtonGroup"] button :is(p, .stMarkdownEllipsis) {{ white-space: normal !important; overflow: visible !important; text-overflow: clip !important; line-height: 1.25; }} }}
+@media (min-width: 641px) and (max-width: 1000px) {{ [data-testid="stSelectbox"] input {{ letter-spacing: -.25px; font-size: 13px !important; }} }}
+@media (max-width: 375px) {{ [data-testid="stSelectbox"] input {{ font-size: 13px !important; letter-spacing: -.2px; }} }}
+@media (max-width: 400px) {{ .stApp [class*="st-key-skfull_"] [data-testid="stButtonGroup"] button {{ padding-left: 6px !important; padding-right: 6px !important; }} }}
+@media (max-width: 345px) {{ [data-testid="stSelectbox"] input {{ font-size: 12.5px !important; letter-spacing: -.3px; }} }}
+/* a row of buttons too long for its space wraps onto a second line, at any width, instead of running off the side */
+[data-testid="stButtonGroup"] > div:has(> button[data-variant="segmented_control"]):not([class*="st-key-cbtabs_"] *) {{ flex-wrap: wrap !important;
+  row-gap: 5px; overflow: visible !important; -webkit-mask-image: none !important; mask-image: none !important; }}
+@media (max-width: 1000px) {{
+  /* a table marked cb-fit drops its minimum width and lets long cells wrap, so all of it shows without scrolling sideways */
+  .cb-fit table {{ min-width: 0 !important; font-size: 13px !important; }}
+  .cb-fit th, .cb-fit td {{ white-space: normal !important; padding-left: 5px !important; padding-right: 5px !important; }}
+  .cb-fit th {{ font-size: 11px !important; vertical-align: bottom; line-height: 1.25; }}
+}}
+/* buttons that only the pictures' links press (film_kit.goers): never on the screen, and no room kept for them. Said here, with the
+   styling that is on before anything else and stays on while a page changes, and of the buttons themselves as well as the box they come in:
+   Streamlit hands that box to the next screen a moment before it takes the buttons out */
+[data-testid="stLayoutWrapper"]:has(> [class*="st-key-cbgo_"]), [class*="st-key-cbgo_"], [class*="st-key-gotvk_"], [class*="st-key-cbpr_"] {{ position: absolute !important; width: 1px !important;
+  height: 1px !important; overflow: hidden !important; clip-path: inset(50%); pointer-events: none; }}
+/* one screen for another (keep.js): the marks take no room, and what the old screen left goes at once */
+[data-testid="stElementContainer"]:has(.cb-at0) {{ display: none !important; }}
+/* The way back to a list (every season, every series, every match): one button for all of them, over what it leads out of. */
+[class*="st-key-cbback_"] button {{ min-height: 36px !important; padding: 0 15px 0 12px !important; background: {c['glass']} !important; }}
+[class*="st-key-cbback_"] button p {{ display: flex; align-items: center; gap: 10px; font-size: 14px; font-weight: 500; line-height: 1; }}
+[class*="st-key-cbback_"] button p::before {{ content: ""; width: 7px; height: 7px; border: solid currentColor; border-width: 0 0 1.6px 1.6px; transform: rotate(45deg); transition: transform .15s; margin-right: -2px; }}
+[class*="st-key-cbback_"] button:hover {{ background: {c['navon']} !important; }} [class*="st-key-cbback_"] button:hover p::before {{ transform: translateX(-2px) rotate(45deg); }}
+.st-key-cbback_series, .st-key-cbback_matches {{ margin: -10px 0 -8px !important; }}
+/* A video's own big play button, which a phone's browser puts on it for a moment while it loads. */
+[class*="st-key-cbvid_"] video::-webkit-media-controls-overlay-play-button, [class*="st-key-cbvid_"] video::-webkit-media-controls-start-playback-button {{ display: none !important; }}
+[data-cbsw] [data-testid="stElementContainer"][data-stale="true"] {{ visibility: hidden !important; height: 0 !important; min-height: 0 !important; overflow: hidden !important;
+  margin: 0 0 -1rem !important; padding: 0 !important; border: 0 !important; pointer-events: none !important; }}
+[data-cbsw] [data-testid="stElementContainer"][data-stale="true"] * {{ visibility: hidden !important; animation: none !important; }}
 /* show-on-phone / show-on-computer helpers */
 @media (min-width: 641px) {{ .cb-onph {{ display: none !important; }} }}
 @media (max-width: 640px) {{ .cb-ondk {{ display: none !important; }} }}
@@ -301,9 +435,9 @@ input::placeholder, textarea::placeholder {{ color: {c['muted']} !important; -we
   .cb-pc .cb-pcseg {{ display: grid; grid-template-columns: 1fr 1fr; margin: 4px 0 4px; }}
   .cb-pc .cb-pcseg label {{ min-height: 36px; display: flex; align-items: center; justify-content: center; font-size: 13px; cursor: pointer;
     border: 1px solid {c['rule2']}; margin-right: -1px; color: {c['ink']}; }}
-  .cb-pc > input:nth-of-type(1):checked ~ .cb-pc0 {{ display: block; }}
-  .cb-pc > input:nth-of-type(1):checked ~ .cb-pc1 {{ display: none; }}
-  .cb-pc > input:nth-of-type(1):checked ~ .cb-pcseg label:nth-child(1),
+  .cb-pc > input:not(:nth-of-type(2):checked) ~ .cb-pc0 {{ display: block; }} .cb-pc > input:nth-of-type(2):checked ~ .cb-pc0 {{ display: none; }}
+  .cb-pc > input ~ .cb-pc1 {{ display: none; }} .cb-pc > input:nth-of-type(2):checked ~ .cb-pc1 {{ display: block; }}
+  .cb-pc:not(:has(> input:nth-of-type(2):checked)) .cb-pcseg label:nth-child(1),
   .cb-pc > input:nth-of-type(2):checked ~ .cb-pcseg label:nth-child(2) {{ background: {c['ink']}; border-color: {c['ink']}; color: {c['bg']}; font-weight: 600; }}
   .cb-pc > input:focus-visible ~ .cb-pcseg {{ outline: 2px solid {c['blue']}; outline-offset: 2px; }}
 }}
@@ -380,7 +514,7 @@ html.cbm-js .js-plotly-plot[data-cbm="wait"] .shapelayer {{ opacity: 0; }}
   [data-testid="stHorizontalBlock"]:has([class*="st-key-cbclip"]):not(:has([data-testid="stHorizontalBlock"] [class*="st-key-cbclip"])) > [data-testid="stColumn"] {{ flex: 0 0 240px !important; width: 240px !important; min-width: 0 !important; }}
 }}
 </style>
-<div class="cb-grain" aria-hidden="true"></div>{_shimmer(f'{mode}-desk')}{_shimmer(f'{mode}-phone')}
+{_shimmer(f'{mode}-desk')}{_shimmer(f'{mode}-phone')}
 """
 
 
@@ -390,24 +524,37 @@ def apply() -> None:
 
 
 def theme_switch() -> None:
-    """The Dark mode switch at the bottom of the sidebar. The choice is kept for the whole visit, on every page."""
+    """The dark mode switch at the bottom of the sidebar, marked with a moon. The choice is kept for the whole visit, on every page."""
     def _flip():
         st.session_state["_dark"] = bool(st.session_state.get("cb_dark"))
     with st.container(key="cb_side"):
         st.toggle("Dark Mode", value=is_dark(), key="cb_dark", on_change=_flip)
 
 
-def better(word: str = "blue") -> str:
+def better() -> str:
     """How to read a shaded grid in this theme."""
-    return "the lighter the shade, the better" if is_dark() else f"the darker the {word}, the better"
+    return "lighter is better" if is_dark() else "darker is better"
 
 
 def tabs(key: str, options: list, labels: dict, default=None) -> str:
     """Underlined tab row (a segmented control styled as tabs). Returns the picked option."""
     with st.container(key=f"cbtabs_{key}"):
         v = st.segmented_control(key, options, default=default if default is not None else options[0], format_func=lambda o: labels.get(o, o),
-                                 key=key, label_visibility="collapsed")
-    return v or (default if default is not None else options[0])
+                                 required=True, key=key, label_visibility="collapsed")
+    v = v or (default if default is not None else options[0])
+    screen(key, v)
+    return v
+
+
+def mark(key: str, at) -> str:
+    """The mark that says which screen this part of the page is (see screen), for putting inside other HTML."""
+    return f"<i class='cb-at' data-k='{escape(str(key), quote=True)}' data-at='{escape(str(at), quote=True)}'></i>"
+
+
+def screen(key: str, at) -> None:
+    """Call where a part of the page begins that is one screen or another (a tab's content, a list or one of its entries): at says which.
+    When it changes, what the old screen left goes as the new one comes in (keep.js), so the two never show together."""
+    st.markdown(mark(key, at).replace("'cb-at'", "'cb-at cb-at0'"), unsafe_allow_html=True)
 
 
 def html(markup: str, sentence: bool = False) -> None:
@@ -424,13 +571,17 @@ def title_html(markup: str) -> str:
     (they read as sentences), <style> blocks, and anything marked data-sc (gamertags, notes people typed, and other
     text that belongs to someone)."""
     out, skip = [], []          # skip: a stack of (tag, depth) for the region being left alone
-    for part in _TAG.split(markup):
+    said = ""                   # what was just written on this line: "<b>2</b> of 3" goes on from the 2, so its "of" stays small
+    parts = [x for x in _TAG.split(markup) if x]
+    for i, part in enumerate(parts):
         if not part:
             continue
         if part.startswith("<"):
             m = re.match(r"<\s*(/)?\s*([a-zA-Z0-9]+)", part)
             if m:
                 closing, tag = m.group(1), m.group(2).lower()
+                if tag not in ("b", "span", "i", "a", "em", "strong", "small"):
+                    said = ""
                 void = part.endswith("/>") or tag in ("br", "img", "input", "hr", "col", "meta", "source", "wbr")
                 if skip:
                     t0, d = skip[-1]
@@ -442,7 +593,9 @@ def title_html(markup: str) -> str:
                     skip.append((tag, 1))
             out.append(part)
         else:
-            out.append(part if skip else title(part))
+            goes_on = bool(said.strip()) and not re.search(r"[.!?:·—]\s*$", said) and (part[0].isspace() or part.startswith("of "))
+            said = part
+            out.append(part if skip else title(part, cont=goes_on, end=i + 1 < len(parts) and re.match(r"</(div|p|li|h\d|td|th|b|label)>", parts[i + 1]) is not None))
     return "".join(out)
 
 
@@ -639,22 +792,28 @@ def label(text: str, margin_top: int = 0, rule: bool = False) -> str:
             f"letter-spacing:1.6px; text-transform:uppercase; color:{c['muted']}; {border}'>{escape(text)}</div>")
 
 
-_SMALL = {"a", "an", "the", "and", "but", "or", "nor", "for", "so", "yet", "as", "at", "by", "in", "of", "off", "on", "per",
-          "to", "up", "via", "vs", "vs.", "v"}
+_SMALL = {"a", "an", "the", "and", "but", "or", "nor", "for", "so", "as", "at", "by", "in", "of", "on", "per",
+          "to", "via", "vs", "vs.", "v"}
 _UNITS = {"hrs", "hr", "min", "mins", "sec", "secs", "pts", "med", "x", "s", "m"}   # units after a number stay lower
 _WORD = re.compile(r"[A-Za-z][A-Za-z'’.]*")
 
 
-def title(text: str) -> str:
+_LAST = re.compile(r"\b(up|on|in|off|out|at|by|for|from|to|over|with|of|near|per)(?=(?:</[a-z]+>)*(?:[.!?](?:\s|<|$)|\s·))")
+_LAST_END = re.compile(r"\b(up|on|in|off|out|at|by|for|from|to|over|with|of|near)(?=\s*(?:</[a-z]+>)*\s*$)")
+
+
+def title(text: str, end: bool = False, cont: bool = False) -> str:
     """Title Case for captions and labels: every main word capitalised; short joining words (a, the, and, of, to, vs...)
-    stay lower unless they start a sentence. Words already styled (MAR, K/D, SnD, numbers) are left as written, and
+    stay lower unless they start or end a sentence (end: the text itself ends one; cont: it goes on from what's before it). Words already styled (MAR, K/D, SnD, numbers) are left as written, and
     HTML tags and entities inside the text are untouched."""
-    out, start, prev = [], True, ""
+    out, start, prev = [], not cont, ""
 
     def word(m):
         nonlocal start
         w = m.group(0); first = start; start = False
         if any(ch.isupper() for ch in w[1:]) or w[0].isupper() or w.lower() in ("e.g.", "i.e.", "etc."):
+            return w
+        if m.start() == 1 and m.string[0] in "'’" and w.lower() in ("s", "re", "ll", "ve", "d", "t", "m"):     # "<b>Miguel</b>'s": the end of the word before
             return w
         if m.start() > 0 and m.string[m.start() - 1].isdigit():     # 2v2, 3rd, 10th: part of a number
             return w
@@ -683,12 +842,16 @@ def title(text: str) -> str:
             if (re.search(r"[.!?:·—]$", tok) and tok.lower() not in ("e.g.", "i.e.", "vs.")) or tok in ("·", "—", "–"):
                 start = True
         out.append("".join(seg))
-    return "".join(out)
+    done = _LAST.sub(lambda m: m.group(0).capitalize(), "".join(out))
+    return _LAST_END.sub(lambda m: m.group(0).capitalize(), done) if end else done
 
 
 def note(text: str, margin_top: int = 8, size: int = 13, max_width: int = 680) -> str:
-    return (f"<p style='margin:{margin_top}px 0 0; font-size:{size}px; color:{pal()['muted']}; line-height:1.5; "
-            f"max-width:{max_width}px;'>{title(text)}</p>")
+    # a caption made of lines (each its own <div>) goes in a <div>: a browser closes a <p> at the first <div> inside it, and
+    # everything after that would lose the caption's size and colour
+    tag = "div" if "<div" in text else "p"
+    return (f"<{tag} style='margin:{margin_top}px 0 0; font-size:{size}px; color:{pal()['muted']}; line-height:1.5; "
+            f"max-width:{max_width}px;'>{title(text, end=True)}</{tag}>")
 
 
 def tagbox(text: str, color: str | None = None, border: str | None = None) -> str:
@@ -725,7 +888,7 @@ def table_pc(cols: list[tuple[str, str]], rows: list[list], keep: list[int], uid
     full = table(cols, rows, **kw)
     small_rows = [r if r == "SPACER" else [r[i] for i in keep] for r in rows]
     small = table([cols[i] for i in keep], small_rows, **{**kw, "min_width": 0})
-    return (f"<div class='cb-pc'><input type='radio' name='{uid}' id='{uid}-0' checked aria-label='Key Stats'>"
+    return (f"<div class='cb-pc'><input type='radio' name='{uid}' id='{uid}-0' aria-label='Key Stats'>"
             f"<input type='radio' name='{uid}' id='{uid}-1' aria-label='All Stats'>"
             f"<div class='cb-pcseg'><label for='{uid}-0'>Key Stats</label><label for='{uid}-1'>All Stats</label></div>"
             f"<div class='cb-pc0'>{small}</div><div class='cb-pc1'>{full}</div></div>")
@@ -771,6 +934,49 @@ def empty_box(title: str, body: str, margin_top: int = 28) -> str:
             f"font-weight:500'>{escape(title)}</div><p style='margin:8px 0 0; font-size:14px; color:{c['muted']}; line-height:1.5'>{body}</p></div>")
 
 
+def splash(title: str, body: str, quip: str = "", button: str = "", on_click=None, args: tuple = (), key: str = "splash", top: int = 20) -> None:
+    """A whole page (or tab) with nothing to show yet: the message, large, beside the league's cat. button: something to do about it.
+    Single figures that are waiting for data keep the small box (empty_box)."""
+    c = pal(); k = f"cbsplash_{key}"
+    st.html(f"""<style>
+.st-key-{k} {{ display: grid !important; grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr); grid-template-rows: 1fr auto auto 1fr; gap: 0 !important;
+  margin-top: {top}px; min-height: clamp(430px, calc(100vh - 380px), 560px); border: 1px solid {c['rule']}; background: {c['panel']}; overflow: hidden; }}
+.st-key-{k} > * {{ grid-column: 1; margin: 0 !important; width: auto !important; min-width: 0; }}
+.st-key-{k} > *:has(.cbs-say) {{ grid-row: 2; }}
+.st-key-{k} > *:has([data-testid="stButton"]) {{ grid-row: 3; padding: 26px 52px 0; }}
+.st-key-{k} > *:has(.cbs-pic) {{ grid-column: 2; grid-row: 1 / -1; position: relative; min-height: 100%; }}
+.st-key-{k} > *:has(.cbs-pic) * {{ position: static; margin: 0; }}
+.st-key-{k}_w {{ container: cbsplash / inline-size; }}
+.st-key-{k} [data-testid="stMarkdownContainer"] {{ margin-bottom: 0 !important; }}
+.st-key-{k} [data-testid="stButton"], .st-key-{k} [data-testid="stButton"] button {{ width: auto !important; }}
+.st-key-{k} .cbs-pic {{ position: absolute !important; inset: 0; overflow: hidden; }}
+.st-key-{k} .cbs-pic img {{ display: block; width: 100%; height: 100%; max-width: none; object-fit: cover; object-position: 44% 30%; border-radius: 0;
+  filter: {'brightness(.86)' if is_dark() else 'none'}; transition: transform 1.1s cubic-bezier(.16,.8,.2,1); }}
+.st-key-{k}:hover .cbs-pic img {{ transform: scale(1.035); }}
+.st-key-{k} .cbs-say {{ padding: 0 52px; }}
+.st-key-{k} .cbs-t {{ font-weight: 300; font-size: clamp(30px, 3.3vw, 46px); line-height: 1.1; letter-spacing: -.6px; text-wrap: balance; }}
+.st-key-{k} .cbs-b {{ margin: 18px 0 0; font-size: 15px; line-height: 1.6; color: {c['muted']}; max-width: 46ch; }}
+.st-key-{k} .cbs-q {{ font-size: 12px; font-weight: 600; letter-spacing: 1.6px; text-transform: uppercase; color: {c['muted']}; margin-bottom: 16px; }}
+/* by the room it has, not the screen: beside an open sidebar a tablet has a phone's width left */
+@container cbsplash (max-width: 800px) {{ .st-key-{k} {{ grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }} .st-key-{k} .cbs-say {{ padding: 0 28px; }}
+  .st-key-{k} > *:has([data-testid="stButton"]) {{ padding: 24px 28px 0; }} .st-key-{k} .cbs-t {{ font-size: 30px; }} }}
+@container cbsplash (max-width: 620px) {{
+  .st-key-{k} {{ grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto; min-height: 0; padding-bottom: 28px; }}
+  .st-key-{k} > *:has(.cbs-pic) {{ grid-column: 1; grid-row: 1; aspect-ratio: 16 / 10; min-height: 0; }}
+  .st-key-{k} .cbs-pic img {{ object-position: 40% 24%; }}
+  .st-key-{k} .cbs-say {{ padding: 24px 20px 0; }} .st-key-{k} > *:has([data-testid="stButton"]) {{ padding: 22px 20px 0; }}
+}}
+@container cbsplash (max-width: 460px) {{ .st-key-{k} > *:has(.cbs-pic) {{ aspect-ratio: 1 / .8; }} }}
+@media (prefers-reduced-motion: reduce) {{ .st-key-{k} .cbs-pic img {{ transition: none; }} .st-key-{k}:hover .cbs-pic img {{ transform: none; }} }}
+</style>""")
+    with st.container(key=f"{k}_w"), st.container(key=k):
+        st.markdown("<div class='cb cbs-pic'><img src='app/static/art/cat.webp' alt='Oreo, the league cat, looking up at you'></div>", unsafe_allow_html=True)
+        html(f"<div class='cbs-say'>" + (f"<div class='cb-rise cbs-q'>{escape(quip)}</div>" if quip else "")
+             + f"<div role='heading' class='cb-rise cbs-t'>{escape(title)}</div><p class='cb-rise cbs-b'>{body}</p></div>")
+        if button:
+            st.button(button, on_click=on_click, args=args, type="primary", key=f"{k}_go")
+
+
 def legend(items: list[tuple[str, str]]) -> str:
     return ("<div style='display:flex; flex-wrap:wrap; gap:6px 18px; margin-top:10px; font-size:12px; color:" + pal()["muted"] + "'>"
             + "".join(f"<span style='display:inline-flex; align-items:center; gap:6px'>{sw}{escape(t)}</span>" for sw, t in items) + "</div>")
@@ -789,7 +995,7 @@ def ramp_legend(label_text: str = "Lowest → highest", faded: str = "") -> list
 def swatch(color: str, w: int = 12, h: int = 12, round_: bool = False, border: str = "") -> str:
     r = "border-radius:50%;" if round_ else ""
     b = f"border:{border};" if border else ""
-    return f"<span style='display:inline-block; width:{w}px; height:{h}px; background:{color}; {r} {b} box-sizing:border-box'></span>"
+    return f"<span style='display:inline-block; flex:none; width:{w}px; height:{h}px; background:{color}; {r} {b} box-sizing:border-box'></span>"
 
 
 def plotly_layout(fig, height: int = 320, legend: bool = False):

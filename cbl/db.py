@@ -24,6 +24,12 @@ tournaments       {_id: "T001", name, date, title, size, format, opts, lengths, 
 t_matches         {_id: "T001-W1-1-1", tournament_id, bmatch, map_no, team_a, team_b, mode, map, score_a, score_b, winner, ...}
 t_player_matches  {_id: "T001-W1-1-1-Sal", tournament_id, map_id, bmatch, player, team, team_id, mode, map, result, kills, ...}
 
+VOD results (detail on top of a saved map; never read by the stats above, see cbl/vod_store.py)
+vods              {_id: the saved map's id (league or tournament), kind: league|tournament, title, series_id | tournament_id,
+                   bmatch, mode, map, players: {VOD slot: player}, alpha: A|B (the saved team that was Alpha), verdict,
+                   gaps, reader, uploaded, data: the reader's results (kills, lines, hijack, positions...)}
+vod_minimaps      {_id: map name, img (base64), type: jpeg|png, w, h, updated}: one minimap picture per map
+
 Preview mode: with no [mongo] uri, the app runs on an in-memory copy of
 data/bo7_seed.json (written by the migration script). Nothing is saved.
 """
@@ -39,6 +45,7 @@ from cbl.config import ROOT
 
 COLLECTIONS = ("titles", "settings_log", "players", "series", "matches", "player_matches")
 T_COLLECTIONS = ("tournaments", "t_matches", "t_player_matches")
+VOD_COLLECTIONS = ("vods", "vod_minimaps", "vod_links")
 SEED = ROOT / "data" / "bo7_seed.json"
 
 

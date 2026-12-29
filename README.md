@@ -30,7 +30,8 @@ projections, records and tournaments, with match entry by scoreboard screenshot.
 | Projections | Expected stat lines per player and map, plus the model's track record |
 | Records | Season awards and the record book |
 | Maps & Modes | Map pool, margins, rivalry record and who plays each map best |
-| Visualizations | Percentiles, playstyle radar, MAR race, finishing, fight profile, form, head to head |
+| Visualizations | Traditional: percentiles, playstyle radar, MAR race, form, head to head. Advanced: maps, spawns, gunfights, scouting and head to heads from the VODs |
+| Film Room | Every recorded series and tournament match: the video with its moments to jump to, and a breakdown of each map |
 | Tournaments | Brackets, standings, match recaps and tournament-only stats |
 | Glossary | What every stat means and how MAR is calculated |
 | Scorekeeper | Password-protected data entry, players, Season Settings, backup |
@@ -129,12 +130,25 @@ python scripts/ocr_check.py path/to/screenshots
 
 ## Deploy (Streamlit Community Cloud)
 
-1. Push the repo to GitHub (`secrets.toml` stays out because of `.gitignore`).
+1. Push the repo to GitHub (`secrets.toml` stays out because of `.gitignore`; so should `static/wrapped/`, the clips).
 2. New app, pick the repo, main file `Home.py`.
-3. Settings, Secrets: paste the contents of your `secrets.toml`.
+3. Settings, Secrets: paste your `secrets.toml` **without its `[r2]` part**. That's the key for uploading clips, and it stays on
+   your computer.
 4. In MongoDB Atlas, Network Access, allow `0.0.0.0/0` so Streamlit Cloud can connect.
 
 `packages.txt` installs Tesseract on the server, so screenshot entry works there too.
+
+### Clips for Wrapped (Cloudflare)
+
+The clips are too big for GitHub, so they sit in a private Cloudflare R2 bucket, and a small Worker on the free Workers plan
+hands them out. The free plan stops at 100,000 requests a day, which keeps the bucket inside R2's free amounts. Leave the
+bucket's own public address off, because nothing limits that one. The steps and settings are at the top of
+`scripts/upload_wrapped.py`.
+
+```
+python scripts/upload_wrapped.py            # upload what's new or changed, then check everything
+python scripts/upload_wrapped.py --check    # only check: GitHub, the bucket and the address
+```
 
 ## Project layout
 

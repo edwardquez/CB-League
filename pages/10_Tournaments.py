@@ -18,7 +18,8 @@ import streamlit as st
 from cbl import data, tourney as T
 from cbl.db import is_preview
 from cbl.config import STAT_LABELS
-from cbl.ui import map_entry as me, page, styles as ui
+from cbl.stats import film as F
+from cbl.ui import embed, film_kit as K, find, map_entry as me, page, styles as ui, tourney_view as V
 
 STAT_KEYS = list(STAT_LABELS)
 
@@ -29,36 +30,20 @@ TEAMC = [ui.BLUE, "#8C5A3C", "#4F6B3A", "#6B4E71", "#2E6F6A", "#9A7B3C", "#7A445
 if ui.is_dark():   # on the dark page the team colours are lifted so they read, and take dark text
     TEAMC = [TEAMC[0]] + [ui.mix(c, "#FFFFFF", .42) for c in TEAMC[1:]]
 MINMAPS = 3                          # fewer maps than this: shown in grey, not shaded or ranked
-CARD_H, GAP = 90, 22                 # bracket card height and the space between two first-round cards
 MODEN, SHORT = me.MODEN, me.SHORT
 
 ui.html(f"""<style>
-[class*="st-key-tncard_"] {{ position: relative; gap: 0 !important; }}
-[class*="st-key-tncard_"] [data-testid="stElementContainer"]:has(button) {{ position: absolute; inset: 0; z-index: 3; margin: 0; }}
-[class*="st-key-tncard_"] [data-testid="stElementContainer"]:has(button) > div, [class*="st-key-tncard_"] .stButton {{ height: 100%; }}
-[class*="st-key-tncard_"] button {{ width: 100%; height: 100% !important; min-height: 0; opacity: 0; cursor: pointer; }}
-[class*="st-key-tncard_"]:hover .tn-card {{ border-color: {ui.INK}; }}
-[class*="st-key-tnbr_"] [data-testid="stHorizontalBlock"] {{ gap: 32px !important; }}
-[class*="st-key-tnbr_"] [data-testid="stVerticalBlock"] {{ gap: 0 !important; }}
 .st-key-tn_head {{ background: {ui.PANEL}; padding: 16px 18px 20px !important; }}
 .st-key-tn_head [data-testid="stMarkdownContainer"] {{ margin-bottom: 0 !important; }}
-[class*="st-key-tnbr_"] [data-testid="stMarkdownContainer"], [class*="st-key-tncard_"] [data-testid="stMarkdownContainer"],
 [class*="st-key-tnfmt_"] [data-testid="stMarkdownContainer"] {{ margin-bottom: 0 !important; }}
-.tn-conn {{ position: absolute; background: {ui.STEEL}; pointer-events: none; }}
 [class*="st-key-tnfmt_"] {{ position: relative; gap: 0 !important; }}
 [class*="st-key-tnfmt_"] [data-testid="stElementContainer"]:has(button) {{ position: absolute; inset: 0; z-index: 3; margin: 0; }}
 [class*="st-key-tnfmt_"] [data-testid="stElementContainer"]:has(button) > div, [class*="st-key-tnfmt_"] .stButton {{ height: 100%; }}
-[class*="st-key-tnfmt_"] [data-testid="stElementContainer"]:has(button), [class*="st-key-tncard_"] [data-testid="stElementContainer"]:has(button) {{ width: 100% !important; }}
+[class*="st-key-tnfmt_"] [data-testid="stElementContainer"]:has(button) {{ width: 100% !important; }}
 [class*="st-key-tnfmt_"] button {{ width: 100%; height: 100% !important; opacity: 0; }}
 .st-key-tn_roster {{ gap: 6px !important; }}
 .st-key-tn_roster button {{ min-height: 44px; padding: 0 14px; }}
 [class*="st-key-tn_seedrow_"] button {{ min-height: 36px; padding: 0 10px; }}
-@media (max-width: 640px) {{
-  .tn-sp, .tn-conn {{ display: none !important; }}
-  [class*="st-key-tncard_"] {{ margin-bottom: 10px; }}
-  .tn-roundlab {{ margin-top: 14px; }}
-  .tn-right {{ text-align: left !important; }}
-}}
 </style>""" + me.css())
 
 
@@ -75,11 +60,8 @@ def cb_practice(on):
         data.start_practice()
     else:
         data.stop_practice()
-    keep_top = ss.get("tn_top")
     for k in [k for k in ss if k.startswith("tn_") and k not in ("tn_cur",)]:
         del ss[k]
-    if keep_top:
-        ss.tn_top_goto = keep_top  # stay on the same tab
 
 
 PRACTICE = bool(ss.get("practice")) and "practice_db" in ss
@@ -91,12 +73,12 @@ CAN_EDIT = bool(ss.get("sk_auth")) or PRACTICE
 
 def unlock_box(why: str = "enter results"):
     """Password form (shared with the Scorekeeper) plus the practice-mode way in."""
-    with st.container(border=True):
-        ui.html(f"<div style='font-size:16px; font-weight:600'>Unlock to {why}</div>"
+    with st.container():
+        ui.html(f"<div style='font-size:24px; font-weight:300'>Unlock to {why}</div>"
                 + ui.note("Uses the Scorekeeper password. Just testing? Practice mode works on a private copy, so nothing is saved.", 4, 13)
                 + "<div style='height:12px'></div>")
         if PW is not None:
-            with st.form(f"tn_login_{why.replace(' ', '_')}"):
+            with st.form(f"tn_login_{why.replace(' ', '_')}", border=False):
                 got = st.text_input("Password", type="password")
                 if st.form_submit_button("Unlock", type="primary"):
                     if hmac.compare_digest(got.encode(), str(PW).encode()):
@@ -154,6 +136,7 @@ def fmt_date(s):
 
 # ===================================================================== header
 view = ss.get("tn_view", "main")
+ui.screen("tn_view", view)
 ids = [x["_id"] for x in TOURS]
 
 
@@ -170,15 +153,14 @@ for _x in reversed(TOURS):
     _l = _lab[_x["_id"]]; _seen[_l] = _seen.get(_l, 0) + 1
     if _seen[_l] > 1:
         _lab[_x["_id"]] = f"{_l} ({_seen[_l]})"
+if st.query_params.get("t") in ids:          # a link straight to one tournament
+    ss["tn_goto"] = st.query_params["t"]; del st.query_params["t"]
 cur_id = ss.pop("tn_goto", None) or ss.get("tn_cur")
 if cur_id not in ids:
     cur_id = ids[0] if ids else None
 ss.tn_cur = cur_id
 SEL = next((x for x in TOURS if x["_id"] == cur_id), None)
-if "tn_top_goto" in ss:
-    ss["tn_top"] = ss.pop("tn_top_goto")
-top = ss.get("tn_top") or "view"
-form_open = top == "setup" and CAN_EDIT and ss.get("tn_form")
+form_open = CAN_EDIT and ss.get("tn_form")
 # the eyebrow names the game of what's on screen: the tournament being viewed, or the one being set up
 if view == "entry":
     game = next((x["title"] for x in TOURS if x["_id"] == (ss.get("tn_entry") or {}).get("tid")), cur_title)
@@ -188,9 +170,10 @@ else:
     game = SEL["title"] if SEL else cur_title
 left, right = st.columns([2.4, 1.2], vertical_alignment="bottom")
 with left:
-    ui.html(ui.eyebrow(f"{ts.get(game, {}).get('name', '')} · {ts.get(game, {}).get('year', '')}") + ui.h1("Tournaments"))
+    named = SEL and not form_open
+    ui.html(ui.eyebrow(("Tournament · " if named else "") + f"{ts.get(game, {}).get('name', '')} · {ts.get(game, {}).get('year', '')}") + ui.h1(SEL["name"] if named else "Tournaments"))
 with right:
-    if view == "main" and top == "view" and TOURS:
+    if view == "main" and TOURS and not form_open:
         if ss.get("tn_pick") != cur_id:
             ss.pop("tn_pick", None)
         st.selectbox("Tournament", ids, index=ids.index(cur_id), key="tn_pick", on_change=lambda: ss.__setitem__("tn_cur", ss.tn_pick),
@@ -249,150 +232,6 @@ def is_pool(m):
     return m["stage"] in ("RR", "SW")
 
 
-# ---------------------------------------------------------------- one match card (HTML) with a clickable overlay
-def card_html(tour, m, sel, h=CARD_H, extra=""):
-    r = tour.R[m["id"]]
-    st_ = r["status"]
-    live = st_ == "live"
-    rows = []
-    for i, side in enumerate(("a", "b")):
-        tid = r[side]
-        known = tid not in (None,)
-        won = st_ == "done" and r["winner"] == tid
-        lost = st_ == "done" and r["loser"] == tid
-        sc = ""
-        if r["manual"]:
-            sc = "W" if won else ""
-        elif st_ in ("done", "live"):
-            sc = str(r["wa"] if side == "a" else r["wb"])
-        nm = tour.side_name(m, side)
-        seed = tour.seed_of(tid) if known and tid in tour.teams else ""
-        fg = ui.MUTED if (lost or not known or tid == T.BYE) else ui.INK
-        fs = 14 if known else 13
-        sw = f"<span style='width:4px; align-self:stretch; background:{tour.color.get(tid, 'transparent')}'></span>"
-        win_row = " class='cb-tnwin'" if won and m.get("stage", "").endswith(("GF", "GR")) else ""
-        rows.append(f"<div{win_row} style='display:grid; grid-template-columns:4px 20px minmax(0,1fr) 26px; align-items:center; gap:6px; height:33px; "
-                    f"padding:0 10px 0 0; border-top:{'1px solid ' + ui.RULE if i else '0'}'>{sw}<span style='font-size:11px; color:{ui.MUTED}'>{seed}</span>"
-                    f"<span title='{escape(nm)}' class='{'tnname' if known and tid != T.BYE else ''}' style='font-size:{fs}px; font-weight:{600 if won else 400}; color:{fg}; white-space:nowrap; overflow:hidden; text-overflow:ellipsis'>{escape(nm)}</span>"
-                    f"<span class='cbn' style='text-align:right; font-size:15px; font-weight:{600 if won else 400}; color:{fg}'>{sc}</span></div>")
-    foot_l = {"live": f"LIVE · map {r['wa'] + r['wb'] + 1} next", "done": "Final" + (" · winner only" if r["manual"] else ""), "ready": "Ready",
-              "waiting": "Waiting", "bye": "Bye", "skipped": "Not Needed"}[st_]
-    if m.get("if_needed") and st_ in ("waiting", "ready"):
-        foot_l = "If Needed"
-    dashed = m.get("if_needed") or st_ in ("bye", "skipped")
-    edge = ui.BLUE if live else ui.RULE
-    ring = f"outline:2px solid {ui.INK}; outline-offset:2px;" if sel else ""
-    fb, ff = (ui.BLUE, ui.LIGHT) if live else ("transparent", ui.MUTED)
-    # the bracket plays in stage by stage: winners round 1 first, then each later round, the losers side, the final
-    sg = m.get("stage", ""); rd = int(m.get("round", 1) or 1)
-    st_n = 3 if sg.endswith("GF") else 4 if sg.endswith("GR") else rd if sg.endswith("L") else rd - 1
-    return (f"<div class='cb-tnst{' tnl' if sg.endswith('L') else ''}' style='--st:{st_n}'>"
-            f"<div class='tn-card' style='position:relative; height:{h}px; box-sizing:border-box; border:1px {'dashed' if dashed else 'solid'} {edge}; {ring}"
-            f"background:{'transparent' if dashed else ui.PANEL}; font-family:{ui.FONT}'>{''.join(rows)}"
-            f"<div style='display:flex; justify-content:space-between; align-items:center; height:{h - 68}px; padding:0 10px; background:{fb}; "
-            f"font-size:11px; color:{ff}; font-weight:{600 if live else 400}'><span>{foot_l}</span><span>Bo{m['bo']}</span></div>{extra}</div></div>")
-
-
-def card(tour, m, extra=""):
-    sel = ss.get(f"tn_sel_{tour.t['_id']}") == m["id"]
-    with st.container(key=f"tncard_{m['id']}", gap=None):
-        ui.html(card_html(tour, m, sel, extra=extra))
-        if st.button("Open", key=f"tnb_{m['id']}", width="stretch"):
-            ss[f"tn_sel_{tour.t['_id']}"] = m["id"]; st.rerun()
-
-
-def bracket_section(tour, ms, title, note=""):
-    """Rounds side by side, each card lined up between the two matches that feed it."""
-    if not ms:
-        return
-    ids = {m["id"] for m in ms}
-    rounds = sorted({m["round"] for m in ms})
-    by = {r: [m for m in ms if m["round"] == r] for r in rounds}
-    U = CARD_H + GAP
-    y = {}
-    for ri, r in enumerate(rounds):
-        for i, m in enumerate(by[r]):
-            f = [s["win"] for s in (m["a"], m["b"]) if s.get("win") in ids and s["win"] in y]
-            if ri == 0 or not f:
-                y[m["id"]] = U * (i + 0.5)
-            else:
-                y[m["id"]] = sum(y[x] for x in f) / len(f)
-    ui.html(ui.label(title, margin_top=26, rule=True) if not note else
-            f"<div style='display:flex; justify-content:space-between; align-items:baseline; margin-top:26px; padding-bottom:8px; border-bottom:1px solid {ui.STEEL}'>"
-            f"<span style='font-size:12px; font-weight:600; letter-spacing:1.6px; text-transform:uppercase; color:{ui.MUTED}'>{escape(title)}</span>"
-            f"<span style='font-size:12px; color:{ui.MUTED}'>{escape(note)}</span></div>")
-    with st.container(key=f"tnbr_{title.replace(' ', '_')}"):
-        cols = st.columns(len(rounds))
-        for ri, r in enumerate(rounds):
-            with cols[ri]:
-                lab = by[r][0]["label"]
-                ui.html(f"<div class='tn-roundlab' style='font-size:11px; line-height:16px; color:{ui.MUTED}; height:32px; box-sizing:border-box; "
-                        f"padding:10px 0 6px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis'>{escape(lab)}</div>")
-                bottom = 0
-                for m in by[r]:
-                    top = y[m["id"]] - CARD_H / 2
-                    ui.html(f"<div class='tn-sp' style='height:{max(top - bottom, 0):.0f}px'></div>")
-                    conn = ""
-                    if ri < len(rounds) - 1 and any(s.get("win") == m["id"] for n in ms for s in (n["a"], n["b"])):
-                        conn += f"<span class='tn-conn' style='right:-16px; top:{CARD_H / 2 - 0.75}px; width:16px; height:1.5px'></span>"
-                    f = [s["win"] for s in (m["a"], m["b"]) if s.get("win") in ids]
-                    if ri > 0 and f:
-                        conn += f"<span class='tn-conn' style='left:-16px; top:{CARD_H / 2 - 0.75}px; width:16px; height:1.5px'></span>"
-                        if len(f) == 2:
-                            span = abs(y[f[0]] - y[f[1]])
-                            conn += f"<span class='tn-conn' style='left:-16px; top:{CARD_H / 2 - span / 2}px; width:1.5px; height:{span}px'></span>"
-                    card(tour, m, extra=conn)
-                    bottom = top + CARD_H
-
-
-def finals_column(tour, ms):
-    for m in ms:
-        r = tour.R[m["id"]]
-        ui.html(f"<div style='font-size:11px; color:{ui.MUTED}; margin:14px 0 4px'>{escape(m['label'])}{' · If Needed' if m.get('if_needed') else ''}</div>")
-        card(tour, m)
-
-
-def champ_box(tour):
-    ch = T.champion(tour.t, tour.R, tour.maps, tour.kd)
-    if ch:
-        ui.html(f"<div style='margin-top:22px; padding:16px; background:{ui.INK}; color:{ui.PANEL}'>"
-                f"<div style='font-size:11px; font-weight:600; letter-spacing:1.4px; text-transform:uppercase; color:{ui.RULE}'>Champions</div>"
-                f"<div style='font-size:26px; font-weight:300; margin-top:4px'>{escape(tour.name(ch))}</div></div>")
-    else:
-        ui.html(f"<div style='margin-top:22px; padding:14px 16px; border:1px solid {ui.RULE}'>"
-                f"<div style='font-size:11px; font-weight:600; letter-spacing:1.4px; text-transform:uppercase; color:{ui.MUTED}'>Champion</div>"
-                f"<div style='font-size:22px; font-weight:300; margin-top:6px; color:{ui.MUTED}'>To be decided</div></div>")
-
-
-def elim_view(tour, prefix, heading=None):
-    ms = [m for m in tour.t["matches"] if m["stage"].startswith(prefix) and m["stage"][len(prefix):] in ("W", "L", "GF", "GR", "3P")]
-    wb = [m for m in ms if m["stage"] == prefix + "W"]
-    lb = [m for m in ms if m["stage"] == prefix + "L"]
-    fin = [m for m in ms if m["stage"] in (prefix + "GF", prefix + "GR")]
-    third = [m for m in ms if m["stage"] == prefix + "3P"]
-    if heading:
-        ui.html(ui.h2(heading, margin_top=36))
-    if fin:  # double elimination: brackets on the left, finals on the right
-        a, b = st.columns([2.2, 1], gap="large")
-        with a:
-            bracket_section(tour, wb, "Winners bracket", f"Bo{wb[0]['bo']}")
-            if lb:
-                bracket_section(tour, lb, "Losers bracket", f"Bo{lb[0]['bo']}")
-        with b:
-            ui.html(ui.label("Grand final", margin_top=26, rule=True))
-            finals_column(tour, fin)
-            champ_box(tour)
-    else:
-        a, b = st.columns([2.5, 1], gap="large")
-        with a:
-            bracket_section(tour, wb, "Bracket", f"Bo{wb[0]['bo']} · final Bo{wb[-1]['bo']}")
-        with b:
-            if third:
-                ui.html(ui.label("Third place", margin_top=26, rule=True))
-                finals_column(tour, third)
-            champ_box(tour)
-
-
 def standings_table(tour):
     rows = T.standings(tour.t, tour.R, tour.maps, tour.kd)
     done = T.pool_complete(tour.t, tour.R)
@@ -410,28 +249,9 @@ def standings_table(tour):
             + ui.note("Same record? " + ("Head to head decides it, then map difference." if tour.t["opts"].get("tiebreak", "h2h") == "h2h" else "K/D decides it, then map difference."), 8, 12))
 
 
-def pool_view(tour):
-    pm = [m for m in tour.t["matches"] if is_pool(m)]
-    standings_table(tour)
-    rounds = sorted({m["round"] for m in pm})
-    ui.html(ui.h2("Schedule" if tour.t["format"] != "sw" else "Rounds", margin_top=36))
-    for r in rounds:
-        games = [m for m in pm if m["round"] == r and not m["b"].get("bye")]
-        byes = [m for m in pm if m["round"] == r and m["b"].get("bye")]
-        ui.html(f"<div style='font-size:12px; color:{ui.MUTED}; margin:16px 0 6px'>Round {r}"
-                + (f" · {escape(tour.name(byes[0]['a']['team']))} has a bye" if byes else "") + "</div>")
-        for i in range(0, len(games), 3):
-            cols = st.columns(3)
-            for c, m in zip(cols, games[i:i + 3]):
-                with c:
-                    card(tour, m)
-    if tour.t["format"] == "sw" and max(rounds) < int(tour.t["opts"].get("rounds", 3)):
-        ui.html(ui.note(f"Round {max(rounds) + 1} is drawn as soon as round {max(rounds)} is finished: teams on the same record play each other, no rematches.", 10, 12))
-
-
 # ---------------------------------------------------------------- practice-only: simulate results
 SIM_STATS = {"HP": ["hill_time", "objective_kills"], "SND": ["first_bloods", "first_deaths", "bombs_planted"],
-             "OVL": ["overloads", "carrier_kills", "kills_as_carrier"]}
+             "OVL": ["overloads", "carrier_kills", "kills_as_carrier"], "HJ": ["dunks", "remote_plants", "interceptions"]}
 
 
 def sim_map(doc, mid, rng):
@@ -476,7 +296,10 @@ def sim_map(doc, mid, rng):
             for f in SIM_STATS.get(mode, []):
                 row[f] = {"hill_time": rng.randint(30, 160), "objective_kills": rng.randint(2, 12), "first_bloods": rng.randint(0, 3),
                           "first_deaths": rng.randint(0, 3), "bombs_planted": rng.randint(0, 2), "overloads": rng.randint(0, 2),
-                          "carrier_kills": rng.randint(0, 4), "kills_as_carrier": rng.randint(0, 3)}[f]
+                          "carrier_kills": rng.randint(0, 4), "kills_as_carrier": rng.randint(0, 3), "dunks": rng.randint(0, 3), "remote_plants": rng.randint(0, 2),
+                          "interceptions": rng.randint(0, 3)}[f]
+            if mode == "HJ":
+                row["hj_plants"] = row["dunks"] + row["remote_plants"]
             rows.append({"player": p, "team": side, **row})
     data.save_tmap(doc, mid, r["a"], r["b"], mode, mp, sa, sb, rng.randint(300, 720), "full", rows)
     return True
@@ -508,225 +331,18 @@ def sim_rest(doc, rng):
         sim_series(doc, up[0], rng)
 
 
-def practice_tools(tour, mid=None):
-    """Simulate buttons, shown only in practice mode."""
-    if not PRACTICE:
-        return
-    rng = random.Random()
-    with st.container(horizontal=True, gap="small", key=f"tn_sim_{mid or 'all'}"):
-        if mid:
-            if st.button("Simulate a Map", key="tn_sim_map"):
-                sim_map(tour.t, mid, rng); after_save(tour.t); st.rerun()
-            if st.button("Simulate This Series", key="tn_sim_series"):
-                sim_series(tour.t, mid, rng); ss[f"tn_sel_{tour.t['_id']}"] = None; st.rerun()
-        elif T.next_up(tour.t, tour.R):
-            if st.button("Simulate the Rest of the Tournament", key="tn_sim_rest"):
-                with st.spinner("Simulating..."):
-                    sim_rest(tour.t, rng)
-                st.rerun()
-
-
 # ---------------------------------------------------------------- selected match panel
-def match_panel(tour):
-    t = tour.t; tid = t["_id"]
-    key = f"tn_sel_{tid}"
-    if ss.get(key) not in tour.R or tour.R[ss.get(key)]["status"] in ("bye", "skipped"):
-        up = T.next_up(t, tour.R)
-        done = [m["id"] for m in t["matches"] if tour.R[m["id"]]["status"] == "done"]
-        ss[key] = up[0] if up else (done[-1] if done else t["matches"][0]["id"])
-    m = tour.ms[ss[key]]; r = tour.R[m["id"]]
-    st_ = r["status"]
-    A, B = tour.side_name(m, "a"), tour.side_name(m, "b")
-    state = {"live": ("LIVE", ui.BLUE), "done": ("FINAL", ui.MUTED), "ready": ("READY", ui.INK), "waiting": ("WAITING", ui.MUTED),
-             "bye": ("BYE", ui.MUTED), "skipped": ("NOT NEEDED", ui.MUTED)}[st_]
-    has_score = st_ in ("live", "done") and not r["manual"]
-    score = (f"<span style='font-weight:300; font-size:36px; line-height:1; white-space:nowrap'>{r['wa']} – {r['wb']}</span>" if has_score
-             else f"<span style='font-size:15px; color:{ui.MUTED}'>vs</span>")
-    need = m["bo"] // 2 + 1
-    box = st.container(border=True, key="tn_panel")
-    with box:
-        ui.html(f"<div style='display:flex; flex-wrap:wrap; justify-content:space-between; align-items:baseline; gap:6px 16px'>"
-                f"<span style='font-size:12px; font-weight:600; letter-spacing:1.6px; text-transform:uppercase; color:{ui.MUTED}'>{escape(m['label'])} · Bo{m['bo']}</span>"
-                f"<span style='font-size:12px; font-weight:600; letter-spacing:0.6px; color:{state[1]}'>{state[0]}</span></div>"
-                "<div style='display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); align-items:center; gap:8px 20px; margin:14px 0 14px'>"
-                f"<span style='text-align:right; font-size:17px; color:{tour.color.get(r['a'], ui.INK)}; font-weight:{600 if st_ == 'done' and r['winner'] == r['a'] else 500}'>{escape(A)}</span>"
-                f"{score}"
-                f"<span style='font-size:17px; color:{tour.color.get(r['b'], ui.INK)}; font-weight:{600 if st_ == 'done' and r['winner'] == r['b'] else 500}'>{escape(B)}</span></div>")
-        lock0 = T.locked(t, tour.R, m["id"])
-        for xi, x in enumerate(r["maps"]):
-            won = A if x["winner"] == "A" else B
-            c1, c2, c3 = st.columns([5, 1, 1], vertical_alignment="center")
-            with c1:
-                ui.html(f"<div style='display:grid; grid-template-columns:64px minmax(0,1fr) auto; align-items:center; gap:14px; padding:8px 0; border-top:1px solid {ui.RULE}'>"
-                        f"<div>{ui.img_tag(x['map'])}</div><div><div style='font-size:14px; font-weight:500'>Map {x['map_no']} · {SHORT.get(x['mode'], x['mode'])} on {escape(x['map'])}</div>"
-                        f"<div style='font-size:12px; color:{ui.MUTED}'>Won by {escape(won)}</div></div>"
-                        f"<span style='font-size:15px; font-weight:500'>{x['score_a']}–{x['score_b']}</span></div>")
-            with c2:
-                if CAN_EDIT and st.button("Edit", key=f"tn_edm_{x['_id']}", width="stretch"):
-                    prows = [p for p in tpms(tid) if p["map_id"] == x["_id"]]
-                    ss.tn_entry = {"tid": tid, "mid": m["id"], "draft": me.new_draft(ts[t["title"]], x, prows)}
-                    ss.tn_view = "entry"; st.rerun()
-            with c3:
-                if CAN_EDIT and xi == len(r["maps"]) - 1 and not lock0 and st.button("Delete", key=f"tn_delm_{x['_id']}", width="stretch"):
-                    ss.tn_confirm_delm = x["_id"]
-            if ss.get("tn_confirm_delm") == x["_id"]:
-                st.warning(f"Delete map {x['map_no']} ({x['map']})? Its player stats go too.")
-                d1, d2 = st.columns(2)
-                if d1.button("Yes, Delete", type="primary", key="tn_delm_yes"):
-                    data.delete_tmap(x["_id"]); ss.pop("tn_confirm_delm", None)
-                    if T.redraw_after(t, tour.R, m["id"]):
-                        data.save_tournament(t)
-                    st.rerun()
-                if d2.button("Keep It", key="tn_delm_no"):
-                    ss.pop("tn_confirm_delm", None); st.rerun()
-        if r["manual"]:
-            ui.html(ui.note(f"Winner recorded without stats: {escape(tour.name(r['winner']))}.", 8, 13))
-        if not r["manual"] and (max(r["wa"], r["wb"]) > need or min(r["wa"], r["wb"]) >= need):
-            ui.html(f"<div style='margin-top:10px; padding:10px 12px; border-left:3px solid {ui.RUST}; background:{ui.LIGHT}; font-size:13px'>"
-                    f"<b style='font-weight:600'>Check the results:</b> {r['wa']}–{r['wb']} is more maps than a Bo{m['bo']} needs (first to {need}). "
-                    "This can happen after editing a map. Edit or delete the extra map so the score is right.</div>")
-        lock = T.locked(t, tour.R, m["id"])
-        nxt = [d for d in T.dependents(t, m["id"]) if tour.R[d]["status"] != "skipped" and any(s.get("win") == m["id"] for s in (tour.ms[d]["a"], tour.ms[d]["b"]))]
-        if st_ == "live":
-            lead = "first to " + str(need) + " maps"
-            ui.html(ui.note(f"Bo{m['bo']}: {lead}." + (f" The winner goes to the {tour.ms[nxt[0]]['label']}." if nxt else ""), 10, 13)
-                    + "<div style='height:8px'></div>")
-        elif st_ == "done":
-            wa, wb = (r["wa"], r["wb"]) if r["winner"] == r["a"] else (r["wb"], r["wa"])
-            line = f"{escape(tour.name(r['winner']))} won" + ("" if r["manual"] else f" {wa}–{wb}") + "."
-            if nxt:
-                line += f" They go on to the {escape(tour.ms[nxt[0]]['label'])}."
-            ui.html(ui.note(line, 10, 13))
-        elif st_ == "waiting":
-            ui.html(ui.note("Waiting on " + " and ".join(escape(tour.src_text(s)[:1].lower() + tour.src_text(s)[1:]) for s, sd in ((m["a"], "a"), (m["b"], "b")) if r[sd] is None) + ".", 10, 13))
-        elif st_ == "ready":
-            ui.html(ui.note(f"Ready to play. Bo{m['bo']}: first to {need} maps.", 10, 13) + "<div style='height:8px'></div>")
-        if st_ in ("ready", "live"):
-            if not CAN_EDIT:
-                unlock_box()
-            else:
-                with st.container(horizontal=True, gap="small"):
-                    n = r["wa"] + r["wb"] + 1
-                    if st.button(f"Enter Map {n}", type="primary", key="tn_enter"):
-                        ss.tn_entry = {"tid": tid, "mid": m["id"], "draft": me.new_draft(ts[t["title"]])}
-                        ss.tn_view = "entry"; st.rerun()
-                    with st.popover("Record the Winner Only, No Stats"):
-                        ui.html(ui.note("For a series you don't want to enter stats for. Any maps already entered for it are kept.", 0, 13))
-                        for side, nm in (("a", A), ("b", B)):
-                            if st.button(f"{nm} Won", key=f"tn_man_{side}", width="stretch"):
-                                t.setdefault("manual", {})[m["id"]] = side
-                                data.save_tournament(t)
-                                ss[key] = None  # show the next match to play
-                                st.rerun()
-                practice_tools(tour, m["id"])
-        if st_ in ("done", "live") and CAN_EDIT:
-            if lock:
-                ui.html(ui.note("Locked: a match that depends on this result has already started. Undo that one first.", 10, 12))
-            elif st.button("Undo Result" if st_ == "done" else "Clear This Series", key="tn_undo"):
-                ss.tn_confirm_undo = m["id"]
-            if ss.get("tn_confirm_undo") == m["id"]:
-                st.warning(f"Clear {m['label']}? Its maps and player stats are deleted and the bracket goes back to before it was played.")
-                a, b = st.columns(2)
-                if a.button("Yes, Clear It", type="primary", key="tn_undo_yes"):
-                    # a Swiss round drawn from this result goes too
-                    later = [d for d in T.dependents(t, m["id"]) if tour.ms[d]["stage"] == "SW"]
-                    if later:
-                        t["matches"] = [x for x in t["matches"] if x["id"] not in later]
-                    t.get("manual", {}).pop(m["id"], None)
-                    data.save_tournament(t)
-                    data.clear_tmatch(tid, m["id"])
-                    ss.pop("tn_confirm_undo", None); st.rerun()
-                if b.button("Keep It", key="tn_undo_no"):
-                    ss.pop("tn_confirm_undo", None); st.rerun()
-
-
-# ===================================================================== tabs
-def summary(tour):
-    t = tour.t; R = tour.R
-    ch = T.champion(t, R, tour.maps, tour.kd)
-    fname = T.FORMATS[t["format"]][0]
-    sub = f"{fmt_date(t.get('date'))} · {t['size']}v{t['size']} · {fname} · {len(t['teams'])} teams"
-    if ch:
-        tag = ui.tagbox("Finished", ui.MUTED, ui.RULE)
-        right = (f"<div class='tn-right' style='text-align:right'><div style='font-size:11px; font-weight:600; letter-spacing:1.4px; text-transform:uppercase; color:{ui.BLUE}'>Champions</div>"
-                 f"<div style='font-size:24px; font-weight:300; margin-top:2px'>{escape(tour.name(ch))}</div></div>")
-    else:
-        tag = f"<span style='margin-left:10px; font-size:10px; font-weight:600; letter-spacing:0.8px; padding:2px 7px; color:{ui.LIGHT}; background:{ui.BLUE}'>IN PROGRESS</span>"
-        up = T.next_up(t, R)
-        txt = "—"
-        if up:
-            m = tour.ms[up[0]]; r = R[up[0]]
-            txt = f"{m['label']} · {tour.side_name(m, 'a')} vs {tour.side_name(m, 'b')}" + (f" · {r['wa']}–{r['wb']}" if r["status"] == "live" else "")
-        right = (f"<div class='tn-right' style='text-align:right'><div style='font-size:11px; font-weight:600; letter-spacing:1.4px; text-transform:uppercase; color:{ui.MUTED}'>"
-                 f"{'Up now' if up and R[up[0]]['status'] == 'live' else 'Up next'}</div><div style='font-size:16px; font-weight:500; margin-top:4px'>{escape(txt)}</div></div>")
-    ui.html(f"<div style='display:flex; flex-wrap:wrap; justify-content:space-between; align-items:flex-end; gap:12px 24px; margin-top:28px; padding-bottom:16px; border-bottom:2px solid {ui.INK}'>"
-            f"<div><div style='display:flex; align-items:center; flex-wrap:wrap; gap:8px'><span style='font-size:26px'>{escape(t['name'])}</span>{tag}</div>"
-            f"<div style='font-size:14px; color:{ui.MUTED}; margin-top:6px'>{escape(sub)}</div></div>{right}</div>")
-
-
-def bracket_tab(tour):
-    t = tour.t; fmt = t["format"]
-    flash = ss.pop("tn_flash", None)
-    if flash and flash.get("tid") == t["_id"]:
-        m = tour.ms.get(flash["mid"]); r = tour.R.get(flash["mid"])
-        if m and r:
-            msg = f"Map saved. {m['label']}: {tour.side_name(m, 'a')} {r['wa']}–{r['wb']} {tour.side_name(m, 'b')}."
-            if r["status"] == "done":
-                up = T.next_up(t, tour.R)
-                if up:  # the series is decided: show the next one to play
-                    ss[f"tn_sel_{t['_id']}"] = up[0]
-                nxt = [d for d in T.dependents(t, m["id"]) if tour.R[d]["status"] != "skipped" and any(s.get("win") == m["id"] for s in (tour.ms[d]["a"], tour.ms[d]["b"]))]
-                msg = f"Map saved. {tour.name(r['winner'])} win the {m['label']}" + (f" and move on to the {tour.ms[nxt[0]]['label']}." if nxt else ".")
-            ui.html(f"<div style='margin-top:18px; padding:12px 16px; background:{ui.BLUE}; color:{ui.LIGHT}; font-size:14px'>{escape(msg)}</div>")
-    blurb = {"se": "Single elimination: lose once and you're out.",
-             "de": "Double elimination: lose twice and you're out. A team that drops from the winners bracket gets a second life in the losers bracket.",
-             "rr": "Round robin: every team plays every other team. Best record wins.",
-             "rrp": f"Round robin, then playoffs: the top {min(int(t['opts'].get('k', 3)), len(t['teams']))} go through. Top seeds get byes when the numbers are uneven.",
-             "sw": "Swiss: each round pairs teams with the same record."}[fmt]
-    ui.html(ui.note(blurb + " Tap a match for its maps and results.", 18, 14, 760))
-    if fmt in ("se", "de"):
-        elim_view(tour, "")
-    elif fmt == "rr":
-        pool_view(tour)
-        champ_box(tour)
-    elif fmt == "rrp":
-        pool_view(tour)
-        elim_view(tour, "P", "Playoffs")
-    else:
-        pool_view(tour)
-        if t["opts"].get("after") == "top2":
-            ui.html(ui.h2("Final", margin_top=36))
-            a, b = st.columns([1, 1])
-            with a:
-                card(tour, tour.ms["SF"])
-            with b:
-                champ_box(tour)
-        elif t["opts"].get("after") == "top4":
-            elim_view(tour, "P", "Playoffs")
-        else:
-            champ_box(tour)
-    ui.html("<div style='height:56px'></div>")
-    # any match whose two teams are known can be played, in any order
-    up = T.next_up(t, tour.R)
-    if up:
-        ui.html(ui.label("Ready to Play", margin_top=0)
-                + ui.note("Any of these can go next, in whatever order suits who's around. Tap one to open it below.", 4, 12))
-        selk = f"tn_sel_{t['_id']}"
-        with st.container(horizontal=True, gap="small", key="tn_ready"):
-            for mid in up:
-                m = tour.ms[mid]; r = tour.R[mid]
-                lab = f"{m['label']} · {tour.name(r['a'])} vs {tour.name(r['b'])}" + (f" · live {r['wa']}–{r['wb']}" if r["status"] == "live" else "")
-                st.button(lab, key=f"tn_go_{mid}", type="primary" if ss.get(selk) == mid else "secondary",
-                          on_click=lambda mid=mid: ss.__setitem__(selk, mid))
-        practice_tools(tour)
-        ui.html("<div style='height:14px'></div>")
-    match_panel(tour)
+def reset_note(tour, m) -> str:
+    """What a grand final decides: it's over if the team from the winners bracket takes it; if the other one does, there's one more."""
+    a, b = tour.side_name(m, "a"), tour.side_name(m, "b")
+    more = any(x.get("if_needed") == m["id"] for x in tour.t["matches"])
+    return f"{escape(a)} win it all with this one. If {escape(b)} take it, a Bracket Reset decides the tournament." if more else "The winner takes the tournament."
 
 
 def scoreboard(tour, x):
     rows = [p for p in tpms(tour.t["_id"]) if p["map_id"] == x["_id"]]
     mode = x["mode"]
-    obj = {"HP": ("hill_time", "Hill"), "SND": ("bombs_planted", "Plants"), "OVL": ("overloads", "Overloads")}.get(mode, (None, ""))
+    obj = {"HP": ("hill_time", "Hill"), "SND": ("bombs_planted", "Plants"), "OVL": ("overloads", "Overloads"), "HJ": ("hj_plants", "Plants")}.get(mode, (None, ""))
     kds = [(p.get("kills") or 0) / max(p.get("deaths") or 0, 1) for p in rows]
     objs = [p.get(obj[0]) for p in rows if obj[0] and p.get(obj[0]) is not None]
     body = []
@@ -743,7 +359,7 @@ def scoreboard(tour, x):
                          {"v": f"{kd:.2f}", "bg": bg, "fg": fg, "w": 500}, "—" if p.get("assists") is None else str(p["assists"]), ui.n0(p.get("damage")),
                          {"v": "—" if ov is None else (ui.mmss(ov) if mode == "HP" else str(ov)), "bg": obg, "fg": ofg, "w": 500}])
     cols = [("Player", "left"), ("K", "right"), ("D", "right"), ("K/D", "right"), ("A", "right"), ("Dmg", "right"), (obj[1] or "Obj", "right")]
-    ui.html(ui.table(cols, body, min_width=520, cell_pad="9px 6px")
+    ui.html(ui.table(cols, body, min_width=330, cell_pad="9px 4px", cls="tn-tight")
             + "<div style='display:flex; flex-wrap:wrap; gap:6px 18px; margin-top:10px; font-size:12px; color:" + ui.MUTED + "'>"
             "<span>Shaded: lowest → highest in this lobby</span><span>Bold: won the map</span></div>")
 
@@ -753,7 +369,8 @@ def series_board(tour, m, r):
     ids = {x["_id"] for x in r["maps"]}
     rows = [p for p in tpms(tour.t["_id"]) if p["map_id"] in ids]
     modes = {x["mode"] for x in r["maps"]}
-    extra = [(f, lab) for f, lab, mo in (("hill_time", "Hill", "HP"), ("bombs_planted", "Plants", "SND"), ("overloads", "Overloads", "OVL")) if mo in modes]
+    extra = [(f, lab) for f, lab, mo in (("hill_time", "Hill", "HP"), ("bombs_planted", "Plants" if "HJ" not in modes else "SnD Plants", "SND"), ("overloads", "Overloads", "OVL"),
+                                                      ("hj_plants", "Plants" if "SND" not in modes else "HJ Plants", "HJ")) if mo in modes]
     agg = {}
     for p in rows:
         a = agg.setdefault(p["player"], {"team": p["team"], "maps": 0, "kills": 0, "deaths": 0, "assists": None, "damage": None, **{f: None for f, _ in extra}})
@@ -778,67 +395,9 @@ def series_board(tour, m, r):
     cols = [("Player", "left"), ("Maps", "right"), ("K", "right"), ("D", "right"), ("K/D", "right"), ("A", "right"), ("Dmg", "right")] + [(lab, "right") for _, lab in extra]
     ui.html(f"<div style='font-size:14px; margin-top:6px'>Series totals · {len(r['maps'])} map{'s' if len(r['maps']) != 1 else ''} · "
             f"{escape(tour.name(r['a']))} {ws[0]}–{ws[1]} {escape(tour.name(r['b']))}</div>"
-            + ui.table(cols, body, min_width=560, cell_pad="9px 6px")
+            + ui.table(cols, body, min_width=350, cell_pad="9px 4px", cls="tn-tight")
             + f"<div style='display:flex; flex-wrap:wrap; gap:6px 18px; margin-top:10px; font-size:12px; color:{ui.MUTED}'>"
             "<span>Every map added up</span><span>Shaded: lowest → highest K/D</span><span>Bold: won the series</span></div>")
-
-
-def matches_tab(tour):
-    t = tour.t; R = tour.R
-    ui.html(ui.note("Every series in this tournament. These stay here: they don't show up in the Series Log or count toward regular stats.", 18, 14, 760))
-    todo = [m for m in t["matches"] if R[m["id"]]["status"] in ("live", "ready", "waiting")]
-    if todo:
-        ui.html(ui.label("Still to play", margin_top=22, rule=True))
-        rows = ""
-        for m in todo:
-            r = R[m["id"]]
-            note = {"live": f"Live · {r['wa']}–{r['wb']}", "ready": "Ready to Start", "waiting": "Waiting"}[r["status"]]
-            if m.get("if_needed"):
-                note = "If Needed"
-            a_ = tour.name(r["a"]) if r["a"] else "TBD"
-            b_ = tour.name(r["b"]) if r["b"] else "TBD"
-            rows += (f"<div class='cb-uprow' style='display:grid; grid-template-columns:200px minmax(0, 1fr) 120px; gap:4px 16px; align-items:center; "
-                     f"padding:11px 0; border-bottom:1px solid {ui.RULE}'><span style='font-size:14px; font-weight:600'>{escape(m['label'])} · Bo{m['bo']}</span>"
-                     f"<span style='font-size:14px'>{escape(a_)} vs {escape(b_)}</span>"
-                     f"<span style='font-size:12px; text-align:right; color:{ui.BLUE if r['status'] == 'live' else ui.MUTED}'>{note}</span></div>")
-        ui.html(f"<style>@media (max-width:640px) {{ .cb-uprow {{ grid-template-columns: minmax(0,1fr) !important; }} .cb-uprow span {{ text-align: left !important; }} }}</style>{rows}")
-    played = [m for m in t["matches"] if R[m["id"]]["status"] == "done"]
-    ui.html(ui.label("Played", margin_top=30) + f"<div style='border-top:2px solid {ui.INK}; margin-top:10px'></div>")
-    if not played:
-        ui.html(ui.note("Nothing finished yet.", 12, 14))
-    key = f"tn_open_{t['_id']}"
-    for m in reversed(played):
-        r = R[m["id"]]
-        open_ = ss.get(key) == m["id"]
-        aw = r["winner"] == r["a"]
-        sc = "W – L" if r["manual"] and aw else "L – W" if r["manual"] else f"{r['wa']} – {r['wb']}"
-        c1, c2 = st.columns([5, 1], vertical_alignment="center")
-        with c1:
-            ui.html(f"<div style='padding:14px 0 6px'><div style='font-size:13px; color:{ui.MUTED}'><b style='font-weight:600; color:{ui.INK}'>{escape(m['label'])}</b>"
-                    f" · {fmt_date(t.get('date'))} · Bo{m['bo']}</div>"
-                    "<div style='display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); align-items:center; gap:8px 18px; margin-top:10px'>"
-                    f"<span style='text-align:right; font-size:16px; font-weight:{600 if aw else 400}; color:{tour.color.get(r['a'], ui.INK)}'>{escape(tour.name(r['a']))}</span>"
-                    f"<span style='font-weight:300; font-size:28px; line-height:1; color:{ui.INK}'>{sc}</span>"
-                    f"<span style='font-size:16px; font-weight:{400 if aw else 600}; color:{tour.color.get(r['b'], ui.INK)}'>{escape(tour.name(r['b']))}</span></div></div>")
-        with c2:
-            if r["maps"] and st.button("Hide Recap" if open_ else "Recap", key=f"tn_rc_{m['id']}", type="primary" if open_ else "secondary", width="stretch"):
-                ss[key] = None if open_ else m["id"]; st.rerun()
-        if open_ and r["maps"]:
-            ui.html("<div style='height:16px'></div>")
-            labels = {"__all": "Series Totals", **{x["_id"]: f"Map {x['map_no']} · {x['map']}" for x in r["maps"]}}
-            pick = st.segmented_control("Map", list(labels), format_func=labels.get, default="__all", key=f"tn_rcm_{m['id']}",
-                                        label_visibility="collapsed") or "__all"
-            ui.html("<div style='height:6px'></div>")
-            if pick == "__all":
-                series_board(tour, m, r)
-                ui.html(f"<div style='border-bottom:1px solid {ui.RULE}; margin-top:8px'></div>")
-                continue
-            x = next(x for x in r["maps"] if x["_id"] == pick)
-            won = tour.name(r["a"]) if x["winner"] == "A" else tour.name(r["b"])
-            ui.html(f"<div style='font-size:14px; margin-top:6px'>Map {x['map_no']} · {MODEN.get(x['mode'], x['mode'])} on {escape(x['map'])} · "
-                    f"{x['score_a']}–{x['score_b']}{' · ' + ui.mmss(x['length_sec']) if x.get('length_sec') else ''} · won by {escape(won)}</div>")
-            scoreboard(tour, x)
-        ui.html(f"<div style='border-bottom:1px solid {ui.RULE}; margin-top:8px'></div>")
 
 
 def tour_engine():
@@ -865,87 +424,110 @@ def tour_engine():
     return Engine({"titles": list(ts.values()), "series": series, "matches": matches, "player_matches": pms}, None)
 
 
-def stats_tab(tour):
+def stats_tab(tour, scope=None, part=None, between=None):
+    """part: "players" (the headline numbers, then between(), then every player) or "teams"; None draws it all."""
     t = tour.t
-    scope = st.segmented_control("Scope", ["this", "all"], default="this", key="tn_scope", label_visibility="collapsed",
+    scope = scope or st.segmented_control("Scope", ["this", "all"], default="this", required=True, key="tn_scope", label_visibility="collapsed",
                                  format_func={"this": "This Tournament", "all": "All Tournaments"}.get) or "this"
-    ui.html(ui.note("Tournament stats, kept apart from the regular league numbers.", 8, 14))
     docs = [t] if scope == "this" else TD["tournaments"]
     tids = {d["_id"] for d in docs}
     pm = pd.DataFrame([p for p in TD["t_player_matches"] if p["tournament_id"] in tids])
     tnames = {(d["_id"], x["id"]): x["name"] for d in docs for x in d["teams"]}
     nmaps_all = len(TD["t_matches"])
-    if pm.empty:
-        ui.html(ui.empty_box("No stats yet", "Stats show up here once maps are entered with player stats. Winner-only results count in the bracket but have no stats."))
+    if pm.empty and part == "teams":                 # only winners entered: the records still show
+        pm = pd.DataFrame(columns=["tournament_id", "team_id", "map_id", "kills", "deaths"])
+    elif pm.empty:
+        ui.splash("No stats yet", "Stats show up here once maps are entered with player stats. Winner-only results count in the bracket but have no stats.", "The scoreboard is napping")
         return
     for c in ("kills", "deaths", "assists", "damage", "hill_time", "first_bloods", "bombs_planted", "overloads"):
         if c not in pm:
             pm[c] = None
-    pm["teamname"] = [tnames.get((a, b), "") for a, b in zip(pm.tournament_id, pm.team_id)]
-    g = pm.groupby("player")
-    P = pd.DataFrame({"maps": g.size(), "w": g.result.apply(lambda s: int((s == "W").sum())), "k": g.kills.sum(), "d": g.deaths.sum(),
-                      "kpm": g.kills.mean(), "dmg": g.damage.mean(), "fb": g.first_bloods.sum(min_count=1),
-                      "teams": g.teamname.apply(lambda s: ", ".join(dict.fromkeys(s)))})
-    hp = pm[pm["mode"] == "HP"].groupby("player").hill_time.mean()
-    P["hill"] = hp
-    P["kd"] = P.k / P.d.clip(lower=1)
-    P = P.sort_values("kd", ascending=False)
-    q = P[P.maps >= MINMAPS] if (P.maps >= MINMAPS).any() else P
-    mar = None
-    if nmaps_all >= 30:
-        try:
-            e = tour_engine()
-            sub = e.pm[e.pm.series_id.str.split(":").str[0].isin(tids)]
-            mar = sub.groupby("player").mar.mean()
-        except Exception:
-            mar = None
-    # KPIs
-    maps_here = len([x for x in TD["t_matches"] if x["tournament_id"] in tids])
-    best_kd = q.kd.idxmax(); best_k = q.kpm.idxmax()
-    if scope == "this":
-        hillp = q.hill.dropna(); dmgp = q.dmg.dropna()
-        k4 = ((ui.mmss(hillp.max()), "Hill time per map", hillp.idxmax()) if len(hillp) else
-              (f"{dmgp.max():,.0f}", "Damage per map", dmgp.idxmax()) if len(dmgp) else (str(int(q.maps.max())), "Most maps", q.maps.idxmax()))
-        kp = [(str(maps_here), "Maps played", f"{len([m for m in t['matches'] if tour.R[m['id']]['status'] == 'done'])} series finished"),
-              (f"{q.kd.max():.2f}", "Best K/D", best_kd), (f"{q.kpm.max():.1f}", "Kills per map", best_k), k4]
-    else:
-        champs = {}
-        for d in TD["tournaments"]:
-            tt = Tour(d); ch = T.champion(d, tt.R, tt.maps, tt.kd)
-            for p in (tt.teams[ch]["players"] if ch and ch in tt.teams else []):
-                champs[p] = champs.get(p, 0) + 1
-        fin = sum(1 for d in TD["tournaments"] if FIN.get(d["_id"]))
-        top = max(champs.values()) if champs else 0
-        kp = [(str(len(TD["tournaments"])), "Tournaments", f"{fin} finished · {len(TD['tournaments']) - fin} live"), (str(maps_here), "Maps played", "All Tournaments"),
-              (f"{q.kd.max():.2f}", "Best K/D", best_kd), (str(top), "Most titles", ", ".join(p for p, n in champs.items() if n == top) if top else "—")]
-    cells = "".join(f"<div style='padding:18px 0 14px'><div style='font-weight:300; font-size:38px; line-height:1'>{escape(v)}</div>"
-                    f"<div style='font-size:13px; color:{ui.MUTED}; margin-top:6px'>{escape(l)}</div><div style='font-size:14px; font-weight:600; margin-top:6px'>{escape(str(w))}</div></div>"
-                    for v, l, w in kp)
-    ui.html(f"<div style='display:grid; grid-template-columns:repeat(auto-fit, minmax(max(140px, 22%), 1fr)); column-gap:24px; border-top:2px solid {ui.INK}; margin-top:14px'>{cells}</div>")
-    # players
-    qual = P[P.maps >= MINMAPS]
-    body = []
-    for name, x in P.iterrows():
-        ok = x.maps >= MINMAPS
+    if part != "teams":
+        pm["teamname"] = [tnames.get((a, b), "") for a, b in zip(pm.tournament_id, pm.team_id)]
+        g = pm.groupby("player")
+        P = pd.DataFrame({"maps": g.size(), "w": g.result.apply(lambda s: int((s == "W").sum())), "k": g.kills.sum(), "d": g.deaths.sum(),
+                          "kpm": g.kills.mean(), "dmg": g.damage.mean(), "fb": g.first_bloods.sum(min_count=1),
+                          "teams": g.teamname.apply(lambda s: ", ".join(dict.fromkeys(s)))})
+        hp = pm[pm["mode"] == "HP"].groupby("player").hill_time.mean()
+        P["hill"] = hp
+        hj = pm[pm["mode"] == "HJ"]
+        P["hj"] = hj.groupby("player").hj_plants.sum(min_count=1) if "hj_plants" in hj and len(hj) else None
+        P["kd"] = P.k / P.d.clip(lower=1)
+        P = P.sort_values("kd", ascending=False)
+        q = P[P.maps >= MINMAPS] if (P.maps >= MINMAPS).any() else P
+        mar = None
+        if nmaps_all >= 30:
+            try:
+                e = tour_engine()
+                sub = e.pm[e.pm.series_id.str.split(":").str[0].isin(tids)]
+                mar = sub.groupby("player").mar.mean()
+            except Exception:
+                mar = None
+        # KPIs
+        maps_here = len([x for x in TD["t_matches"] if x["tournament_id"] in tids])
+        best_kd = q.kd.idxmax(); best_k = q.kpm.idxmax()
+        if scope == "this":
+            hillp = q.hill.dropna(); dmgp = q.dmg.dropna()
+            k4 = ((ui.mmss(hillp.max()), "Hill time per map", hillp.idxmax()) if len(hillp) else
+                  (f"{dmgp.max():,.0f}", "Damage per map", dmgp.idxmax()) if len(dmgp) else (str(int(q.maps.max())), "Most maps", q.maps.idxmax()))
+            kp = [(str(maps_here), "Maps played", f"{len([m for m in t['matches'] if tour.R[m['id']]['status'] == 'done'])} series finished"),
+                  (f"{q.kd.max():.2f}", "Best K/D", best_kd), (f"{q.kpm.max():.1f}", "Kills per map", best_k), k4]
+            if part and len(dmgp) and len(hillp):               # (the maps and series are counted beside the title there)
+                kp[0] = (f"{dmgp.max():,.0f}", "Damage per map", dmgp.idxmax()); kp = [kp[1], kp[2], kp[0], kp[3]]
+        else:
+            champs = {}
+            for d in TD["tournaments"]:
+                tt = Tour(d); ch = T.champion(d, tt.R, tt.maps, tt.kd)
+                for p in (tt.teams[ch]["players"] if ch and ch in tt.teams else []):
+                    champs[p] = champs.get(p, 0) + 1
+            fin = sum(1 for d in TD["tournaments"] if FIN.get(d["_id"]))
+            top = max(champs.values()) if champs else 0
+            kp = [(str(len(TD["tournaments"])), "Tournaments", f"{fin} finished · {len(TD['tournaments']) - fin} live"), (str(maps_here), "Maps played", "All Tournaments"),
+                  (f"{q.kd.max():.2f}", "Best K/D", best_kd), (str(top), "Most titles", ", ".join(p for p, n in champs.items() if n == top) if top else "—")]
+        if part:
+            # as the numbers from the VODs under them: the number, who, what
+            if scope != "this":
+                kp[:2] = [(v, w, l) for v, l, w in kp[:2]]
+            ui.html("<div class='tn-kp'>" + "".join(f"<div class='cb-rise' style='animation-delay:{.05 + i * .06:.2f}s'><div class='cbn' style='font-size:38px; font-weight:300; line-height:1; color:{ui.BLUE}'>{escape(v)}</div>"
+                                                     f"<div style='font-size:16px; font-weight:600; margin-top:10px'>{escape(str(w))}</div><div style='font-size:13px; color:{ui.MUTED}; margin-top:2px'>{escape(l)}</div></div>"
+                                                     for i, (v, l, w) in enumerate(kp)) + "</div>")
+            if between:
+                between()
+        cells = "" if part else "".join(f"<div style='padding:18px 0 14px'><div style='font-weight:300; font-size:38px; line-height:1'>{escape(v)}</div>"
+                        f"<div style='font-size:13px; color:{ui.MUTED}; margin-top:6px'>{escape(l)}</div><div style='font-size:14px; font-weight:600; margin-top:6px'>{escape(str(w))}</div></div>"
+                        for v, l, w in kp)
+        if cells:
+            ui.html(f"<div style='display:grid; grid-template-columns:repeat(auto-fit, minmax(max(140px, 22%), 1fr)); column-gap:24px; border-top:2px solid {ui.INK}; margin-top:14px'>{cells}</div>")
+        # players
+        qual = P[P.maps >= MINMAPS]
+        body = []
+        for name, x in P.iterrows():
+            ok = x.maps >= MINMAPS
 
-        def sh(v, col, low=False):
-            if not ok:
-                return {"v": v, "bg": ui.NAVON, "fg": ui.MUTED}
-            bg, fg = ui.tint(x[col], list(qual[col]), low)
-            return {"v": v, "bg": bg, "fg": fg, "w": 500}
-        row = [{"v": escape(name), "w": 600}, {"v": escape(x.teams), "fg": ui.MUTED}, str(int(x.maps)), f"{int(x.w)}-{int(x.maps - x.w)}",
-               sh(f"{x.kd:.2f}", "kd"), sh(f"{x.kpm:.1f}", "kpm"), sh(ui.n0(x.dmg), "dmg"), ui.mmss(x.hill), "—" if pd.isna(x.fb) else str(int(x.fb))]
+            def sh(v, col, low=False):
+                if not ok:
+                    return {"v": v, "bg": ui.NAVON, "fg": ui.MUTED}
+                bg, fg = ui.tint(x[col], list(qual[col]), low)
+                return {"v": v, "bg": bg, "fg": fg, "w": 500}
+            tms = x.teams.split(", ")
+            who_ = [{"v": escape(name) + f"<div style='font-size:12px; font-weight:400; color:{ui.MUTED}; margin-top:1px'>{escape(tms[0]) if len(tms) == 1 else f'{len(tms)} teams'}</div>", "w": 600}] if part else [{"v": escape(name), "w": 600}, {"v": escape(x.teams), "fg": ui.MUTED}]
+            row = [*who_, str(int(x.maps)), f"{int(x.w)}-{int(x.maps - x.w)}",
+                   sh(f"{x.kd:.2f}", "kd"), sh(f"{x.kpm:.1f}", "kpm"), sh(ui.n0(x.dmg), "dmg"), ui.mmss(x.hill), "—" if pd.isna(x.fb) else str(int(x.fb))]
+            if len(hj):
+                row.append("—" if pd.isna(x.hj) else str(int(x.hj)))
+            if mar is not None:
+                row.append(ui.sg(mar.get(name), 2))
+            body.append(row)
+        cols = [("Player", "left")] + ([] if part else [("Team", "left")]) + [("Maps", "right"), ("Maps W-L", "right"), ("K/D", "right"), ("Kills / Map", "right"),
+                ("Damage / Map", "right"), ("Hill / Map", "right"), ("First Bloods", "right")] + ([("Hijack Plants", "right")] if len(hj) else []) + ([("MAR / Map", "right")] if mar is not None else [])
+        ui.html(ui.h2("Players", margin_top=36, right="" if part else f"<span style='font-size:12px; color:{ui.MUTED}'>{escape(t['name'] if scope == 'this' else 'All Tournaments')}</span>")
+                + (K.fit_table([cols[0], *cols[3:], *cols[1:3]], [[r[0], *r[3:], *r[1:3]] for r in body], "tn_players", min_width=600, cell_pad="8px 6px") if part else ui.table(cols, body, min_width=760))
+                + f"<div style='display:flex; flex-wrap:wrap; gap:6px 18px; margin-top:10px; font-size:12px; color:{ui.MUTED}'>"
+                + f"<span>Shaded: lowest → highest</span><span>Grey: under {MINMAPS} maps, not shaded</span></div>")
         if mar is not None:
-            row.append(ui.sg(mar.get(name), 2))
-        body.append(row)
-    cols = [("Player", "left"), ("Team", "left"), ("Maps", "right"), ("Maps W-L", "right"), ("K/D", "right"), ("Kills / Map", "right"),
-            ("Damage / Map", "right"), ("Hill / Map", "right"), ("First Bloods", "right")] + ([("MAR / Map", "right")] if mar is not None else [])
-    ui.html(ui.h2("Players", margin_top=36, right=f"<span style='font-size:12px; color:{ui.MUTED}'>{escape(t['name'] if scope == 'this' else 'All Tournaments')}</span>")
-            + ui.table(cols, body, min_width=760)
-            + f"<div style='display:flex; flex-wrap:wrap; gap:6px 18px; margin-top:10px; font-size:12px; color:{ui.MUTED}'>"
-            + f"<span>Shaded: lowest → highest</span><span>Grey: under {MINMAPS} maps, not shaded</span></div>")
-    if mar is not None:
-        ui.html(ui.note(f"MAR is Provisional here: it's calibrated on 3v3 and 4v4 games, and these are {t['size']}v{t['size']}.", 10, 12))
+            ui.html(ui.note(f"MAR is Provisional here: it's calibrated on 3v3 and 4v4 games, and these are {t['size']}v{t['size']}.", 10, 12))
+    if part == "players":
+        return
     # teams
     trows = []
     for d in docs:
@@ -968,8 +550,8 @@ def stats_tab(tour):
                                         f"{sw}-{sl}", f"{mw}-{ml}", "—" if kd is None else f"{kd:.2f}", "—" if kpm is None else f"{kpm:.1f}",
                                         {"v": escape(fin + ('' if scope == 'this' else ' · ' + d['name'])), "fg": ui.MUTED}]))
     trows.sort(key=lambda z: (-z[0], -z[1]))
-    ui.html(ui.h2("Teams", margin_top=36) + ui.table([("Team", "left"), ("Series W-L", "right"), ("Maps W-L", "right"), ("K/D", "right"),
-                                                      ("Kills / Map", "right"), ("Finish", "right")], [z[2] for z in trows], min_width=560))
+    cols = [("Team", "left"), ("Series W-L", "right"), ("Maps W-L", "right"), ("K/D", "right"), ("Kills / Map", "right"), ("Finish", "right")]; body = [z[2] for z in trows]
+    ui.html(K.h2("Teams") + K.fit_table(cols, body, "tn_teams", min_width=560) if part else ui.h2("Teams", margin_top=36) + ui.table(cols, body, min_width=560))
 
 
 # ===================================================================== map entry view
@@ -1002,7 +584,7 @@ def entry_view():
         back()
 
     ui.html("<style>[data-testid='stMainBlockContainer'] { max-width: 760px; }</style>")
-    if st.button("‹ Back to the Bracket", type="tertiary", key="tn_back"):
+    if st.button("Back to Setup", key="cbback_setup"):
         back(); st.rerun()
     so_far = " · ".join(f"Map {x['map_no']}: {SHORT.get(x['mode'], x['mode'])} on {escape(x['map'])}, won by {escape(A['name'] if x['winner'] == 'A' else B['name'])}" for x in r["maps"])
     with st.container(key="tn_head"):
@@ -1026,25 +608,6 @@ def snake(order, n_teams, size):
         r, i = divmod(k, n_teams)
         groups[i if r % 2 == 0 else n_teams - 1 - i].append(p)
     return groups
-
-
-def setup_tab():
-    if not CAN_EDIT:
-        ui.html("<div style='height:10px'></div>")
-        unlock_box("set up a tournament")
-        return
-    if not ss.get("tn_form"):
-        ui.html(ui.note("Set up a new tournament: pick the game, the format, the players and the match lengths, and the bracket is drawn for you.", 18, 14))
-        ui.html("<div style='height:12px'></div>")
-        with st.container(horizontal=True, gap="small", vertical_alignment="center"):
-            if st.button("New Tournament", type="primary", key="tn_new"):
-                ss.tn_form = True; st.rerun()
-            if not PRACTICE:
-                st.button("Switch to Practice Mode", type="tertiary", on_click=cb_practice, args=(True,), key="tn_practice_on")
-                if PW is not None and st.button("Log Out", type="tertiary", key="tn_logout"):
-                    ss.sk_auth = False; st.rerun()
-        return
-    setup_view()
 
 
 def setup_view():
@@ -1117,7 +680,7 @@ def setup_view():
             vals = [v for v, _ in choices]; labs = dict(choices)
             ui.html(f"<div style='padding:10px 0 6px'><div style='font-size:14px'>{escape(lab)}</div><div style='font-size:12px; color:{ui.MUTED}'>{escape(help_)}</div></div>")
             cur = O.get(k, vals[0])
-            v = st.segmented_control(lab, vals, default=cur if cur in vals else vals[0], format_func=labs.get, key=f"tn_o_{fmt}_{k}",
+            v = st.segmented_control(lab, vals, default=cur if cur in vals else vals[0], format_func=labs.get, required=True, key=f"tn_o_{fmt}_{k}",
                                      label_visibility="collapsed")
             O[k] = vals[0] if v is None else v
 
@@ -1159,8 +722,8 @@ def setup_view():
 
     ui.html("<div style='font-size:13px; margin-top:18px; padding-bottom:8px'>Make the Teams</div>")
     with st.container(key="skfull_tnbuild"):
-        nb = st.segmented_control("Make the Teams", ["hand", "random", "balanced"], default=build, key="tn_s_build", label_visibility="collapsed",
-                                  format_func={"hand": "By Hand", "random": "Random Draw", "balanced": "Balanced by Rating"}.get) or build
+        nb = st.segmented_control("Make the Teams", ["hand", "random", "balanced"], default=build, required=True, key="tn_s_build", label_visibility="collapsed",
+                                  format_func={"hand": "By Hand", "random": "Random", "balanced": "Balanced"}.get) or build
     if nb != build:
         S["build"] = nb; S["order"] = None; st.rerun()
     ui.html(ui.note({"hand": "Drag players onto a team. On a phone, press and hold for a moment, then drag. Or use Tap instead below.",
@@ -1211,7 +774,7 @@ def setup_view():
                      help="If the drag boxes ever show an error, this reloads them. Your teams are kept."):
             S["ver"] += 1; st.rerun()
         with st.expander("Tap Instead"):
-            act = st.segmented_control("Add to", list(range(n_teams)), default=0, format_func=lambda i: f"Team {i + 1}", key="tn_tap_team") or 0
+            act = st.segmented_control("Add to", list(range(n_teams)), default=0, format_func=lambda i: f"Team {i + 1}", required=True, key="tn_tap_team") or 0
             ui.html(ui.note(f"Tap a player to put them on Team {act + 1}; tap again to take them off.", 0, 12))
             tcss = "".join(f".st-key-tn_tap_{i} button {{ background:{TEAMC[S['hand'][p] % len(TEAMC)]} !important; border-color:{TEAMC[S['hand'][p] % len(TEAMC)]} !important; color:{ui.LIGHT} !important; }}"
                            for i, p in enumerate(picked) if S["hand"].get(p) is not None)
@@ -1256,7 +819,7 @@ def setup_view():
     # 4. seeding
     ui.html("<div class='tn-sec'>4. Seeding</div>")
     with st.container(key="skfull_tnseed"):
-        sm = st.segmented_control("Seeding", ["rating", "random", "manual"], default=S["seed"], key="tn_s_seed", label_visibility="collapsed",
+        sm = st.segmented_control("Seeding", ["rating", "random", "manual"], default=S["seed"], required=True, key="tn_s_seed", label_visibility="collapsed",
                                   format_func={"rating": "By Rating", "random": "Random", "manual": "Set by Hand"}.get) or S["seed"]
     if sm != S["seed"]:
         S["seed"] = sm
@@ -1301,7 +864,7 @@ def setup_view():
         with c1:
             ui.html(f"<div style='font-size:14px; padding:6px 0'>{escape(lab)}</div>")
         with c2:
-            v = st.segmented_control(lab, [1, 3, 5, 7, 9], default=L.get(k, T.DEFAULT_LEN[k]), format_func=lambda z: f"Bo{z}", key=f"tn_len_{fmt}_{k}",
+            v = st.segmented_control(lab, [1, 3, 5, 7, 9], default=L.get(k, T.DEFAULT_LEN[k]), format_func=lambda z: f"Bo{z}", required=True, key=f"tn_len_{fmt}_{k}",
                                      label_visibility="collapsed")
             L[k] = v or L.get(k, T.DEFAULT_LEN[k])
 
@@ -1360,7 +923,7 @@ def setup_view():
               if why else ui.note("Ready to go. Results stay on this page, never the Series Log or regular stats.", 16, 13))
     ui.html(f"<div style='margin-top:28px; padding:18px; background:{ui.WASH}; border:1px solid {ui.RULE}'>"
             + ui.label("Summary")
-            + f"<div style='display:grid; grid-template-columns:repeat(auto-fit, minmax(96px, 1fr)); gap:8px; margin-top:10px'>{tile_html}</div>"
+            + f"<div style='display:grid; grid-template-columns:repeat(auto-fit, minmax(110px, 1fr)); gap:8px; margin-top:10px'>{tile_html}</div>"
             + (ui.label(round_lab, margin_top=20) + f"<div style='display:grid; grid-template-columns:repeat(auto-fill, minmax(220px, 1fr)); gap:8px; margin-top:10px'>{cards}</div>"
                if cards else "")
             + status + "</div>")
@@ -1373,36 +936,402 @@ def setup_view():
         ss.pop("tn_setup", None)
         for k in [k for k in ss if k.startswith("tn_s_") or k.startswith("tn_o_") or k.startswith("tn_len_")]:
             del ss[k]
-        ss.tn_goto = doc["_id"]; ss.tn_view = "main"; ss.tn_form = False; ss.tn_top_goto = "view"; st.rerun()
+        ss.tn_goto = doc["_id"]; ss.tn_view = "main"; ss.tn_form = False; ss["_kept_tn_tabs"] = "bracket"; ss.pop("tn_tabs", None); st.rerun()
+
+
+# ===================================================================== the page
+goers = K.goers
+
+
+def go_tab(k):
+    ss["tn_tabs"] = k
+
+
+def open_match(tid, mid, pick="SERIES"):
+    ss[f"tn_match_{tid}"] = mid; ss["tn_mp"] = pick; ss["_tn_land"] = True; go_tab("matches")
+
+
+def vod_ids():
+    return {v["_id"] for v in data.vod_index()}
+
+
+def films():
+    """The maps with a video to watch: their VOD results are in, and so is the link."""
+    links = data.vod_links()
+    return {x for x in vod_ids() if links.get(x)}
+
+
+def scouted(tour):
+    """This tournament's maps that have a VOD, as the Film Room reads them."""
+    meta = {m["id"]: m for m in data.vod_targets()}; have = vod_ids()
+    return F.maps([d for d in (data.vod(x["_id"]) for x in tour.maps if x["_id"] in have) if d], meta)
+
+
+def best_kd(tour, m):
+    ids_ = {x["_id"] for x in tour.R[m["id"]]["maps"]}; a = {}
+    for p in tpms(tour.t["_id"]):
+        if p["map_id"] in ids_:
+            k, d = a.get(p["player"], (0, 0)); a[p["player"]] = (k + (p.get("kills") or 0), d + (p.get("deaths") or 0))
+    return max(((n, k / max(d, 1)) for n, (k, d) in a.items()), key=lambda z: z[1]) if a else None
+
+
+def picked(tour):
+    """The match shown under the bracket: the one tapped, else the one being played, the next one, or the last."""
+    t = tour.t; key = f"tn_sel_{t['_id']}"; R = tour.R
+    if ss.get(key) not in R or R[ss.get(key)]["status"] in ("bye", "skipped"):
+        up = T.next_up(t, R); live = [x for x in up if R[x]["status"] == "live"]; done = [m["id"] for m in t["matches"] if R[m["id"]]["status"] == "done"]
+        ss[key] = (live or up or done[-1:] or [t["matches"][0]["id"]])[0]
+    return ss[key]
+
+
+def board_note(tour, m):
+    """The line under a match: what it decides, or what it's waiting for."""
+    t = tour.t; r = tour.R[m["id"]]; st_ = r["status"]; gf = m["stage"].endswith("GF")
+    nxt = [d for d in T.dependents(t, m["id"]) if tour.R[d]["status"] != "skipped" and any(s.get("win") == m["id"] for s in (tour.ms[d]["a"], tour.ms[d]["b"]))]
+    if st_ == "waiting":
+        return "Waiting on " + " and ".join(escape(tour.src_text(s)[:1].lower() + tour.src_text(s)[1:]) for s, sd in ((m["a"], "a"), (m["b"], "b")) if r[sd] is None) + "."
+    if st_ in ("live", "ready"):
+        return reset_note(tour, m) if gf else f"The winner goes to the {escape(tour.ms[nxt[0]]['label'])}." if nxt else ""
+    if st_ == "done":
+        w = escape(tour.name(r["winner"]))
+        if T.champion(t, tour.R, tour.maps, tour.kd) == r["winner"] and not nxt and not is_pool(m) and m["stage"][-2:] != "3P":
+            return f"{w} won the tournament."
+        return (f"{w} won, so the Bracket Reset decides it." if gf else f"{w} went on to the {escape(tour.ms[nxt[0]]['label'])}.") if nxt else ("Winner recorded without stats." if r["manual"] else "")
+    return ""
+
+
+def new_bracket(tour):
+    t = tour.t; tid = t["_id"]; fmt = t["format"]; sel = picked(tour)
+    k = goers("m", [m["id"] for m in t["matches"]], lambda mid: ss.__setitem__(f"tn_sel_{tid}", mid))
+    st.html(f"<style>a.tv-c.{k(sel)} {{ border-color:{ui.INK}; box-shadow:inset 0 -2px 0 {ui.INK}; }}</style>")      # beside the drawing, so a tap doesn't play it again
+    blurb = {"se": "Lose once and you're out.", "de": "Lose twice and you're out.", "rr": "Every team plays every other team. Best record wins.",
+             "rrp": f"Everyone plays everyone, then the top {min(int(t['opts'].get('k', 3)), len(t['teams']))} go to the playoffs.", "sw": "Each round pairs teams with the same record."}[fmt]
+    if fmt in ("se", "de"):
+        ui.html("<div style='height:18px'></div>" + V.bracket(tour, "", k))
+    else:
+        standings_table(tour)
+        pool = [m for m in t["matches"] if is_pool(m)]
+        for r_ in sorted({m["round"] for m in pool}):
+            byes = [m for m in pool if m["round"] == r_ and m["b"].get("bye")]
+            ui.html(ui.label(f"Round {r_}" + (f" · {tour.name(byes[0]['a']['team'])} has a bye" if byes else ""), margin_top=34 if r_ == 1 else 24) + "<div style='height:10px'></div>"
+                    + V.cards(tour, [m for m in pool if m["round"] == r_ and not m["b"].get("bye")], k))
+        if fmt == "sw" and max(m["round"] for m in pool) < int(t["opts"].get("rounds", 3)):
+            ui.html(ui.note("The next round is drawn as soon as this one is finished: teams on the same record play each other, no rematches.", 12, 12))
+        if any(m["stage"] == "PW" for m in t["matches"]):
+            ui.html(ui.h2("Playoffs", margin_top=44) + "<div style='height:18px'></div>" + V.bracket(tour, "P", k))
+        elif "SF" in tour.ms:
+            ui.html(ui.h2("Final", margin_top=44) + "<div style='height:16px'></div>" + V.cards(tour, [tour.ms["SF"]], k))
+    ui.html(ui.note(blurb, 14, 12) + "<div style='height:64px'></div>")
+    m = tour.ms[sel]; r = tour.R[sel]
+    k2 = goers("t", range(len(r["maps"])), lambda i: open_match(tid, sel, r["maps"][i]["_id"]))
+    ui.html(V.board(tour, m, None, k2, board_note(tour, m), films()))
+    if r["maps"]:
+        ui.html("<div style='height:18px'></div>")
+        series_board(tour, m, r)
+    ui.html("<div style='height:16px'></div>")
+    with st.container(horizontal=True, gap="small"):
+        if r["maps"]:
+            st.button("Full Match: VODs, Fights and Maps →" if vod_ids() & {x["_id"] for x in r["maps"]} else "Full Match →", key="tn_full", on_click=open_match, args=(tid, sel))
+        if CAN_EDIT and r["status"] in ("ready", "live"):
+            st.button(f"Enter Map {len(r['maps']) + 1}", key="tn_enter_here", type="primary", on_click=start_entry, args=(tour, sel))
+
+
+def new_match(tour, m):
+    t = tour.t; tid = t["_id"]; r = tour.R[m["id"]]
+    maps_ = {x["_id"]: x for x in r["maps"]}
+    pick = ss["tn_mp"] = ss["tn_mp"] if ss.get("tn_mp") in maps_ else "SERIES"
+    land = bool(ss.pop("_tn_land", False)); film_ = pick in films()
+    K.land_here("tn_top_of_match", land and not film_, hold=True)
+    st.button("All Matches", key="cbback_matches", on_click=lambda: ss.__setitem__(f"tn_match_{tid}", None))
+    K.land_here("tn_top_of_film", land and film_, hold=True)            # straight to a video: all of it on the screen
+    ui.screen("tn_mp", pick)
+    k = goers("t", ["SERIES", *maps_], lambda v: ss.__setitem__("tn_mp", v)) if maps_ else lambda v: ""
+    ui.html(V.board(tour, m, pick, lambda i: k(r["maps"][i]["_id"]), board_note(tour, m), films(), k("SERIES")))
+    if not maps_:
+        return
+    ids_ = [x for x in maps_ if x in vod_ids()]
+    K.lend_colors(tour.color[r["a"]], tour.color[r["b"]])
+    film = lambda **how: embed.show("film.py", season=t["title"], key="tn_film", tabs=lambda: "map", maps_at="Maps & Modes in Visualizations", **how)  # noqa: E731
+    if pick == "SERIES":
+        ui.html("<div style='height:26px'></div>")
+        series_board(tour, m, r)
+        if len(ids_) > 1:
+            film(only=ids_, pick="SERIES")
+        return
+    x = maps_[pick]
+    title = (f"<div style='margin-top:24px'><div role='heading' aria-level='2' style='font-size:28px; font-weight:300; line-height:1.15'>{escape(x['map'])}</div><div style='font-size:13.5px; color:{ui.MUTED}; margin-top:4px'>"
+             f"Map {x['map_no']} · {MODEN.get(x['mode'], x['mode'])} · {x['score_a']}–{x['score_b']}{' · ' + ui.mmss(x['length_sec']) if x.get('length_sec') else ''} · won by {escape(tour.name(r['a'] if x['winner'] == 'A' else r['b']))}</div></div>")
+
+    def board():
+        ui.html("<div style='height:10px'></div>")
+        scoreboard(tour, x)
+        ui.html("<div style='height:26px'></div>")
+    if pick in ids_:
+        film(only=[pick], pick=pick, head=title, board=board)          # the video first; its Breakdown opens with the scoreboard
+    else:
+        ui.html(title)
+        board()
+        ui.html(ui.note("This map has no VOD yet. Once its results are added, the video, fights, hills and heatmaps show here.", 0, 13))
+
+
+def new_matches(tour):
+    t = tour.t; tid = t["_id"]; R = tour.R
+    ui.screen("tn_match", ss.get(f"tn_match_{tid}") if ss.get(f"tn_match_{tid}") in tour.ms else "list")
+    if ss.get(f"tn_match_{tid}") in tour.ms:
+        return new_match(tour, tour.ms[ss[f"tn_match_{tid}"]])
+    at = {m["id"]: i for i, m in enumerate(t["matches"])}
+    ms = sorted((m for m in t["matches"] if R[m["id"]]["status"] in ("live", "done")), key=lambda m: (R[m["id"]]["status"] != "live", -at[m["id"]]))
+    left_ = [m for m in t["matches"] if R[m["id"]]["status"] in ("ready", "waiting")]
+    if ms:
+        k = goers("m", [m["id"] for m in ms], lambda mid: open_match(tid, mid))
+        own = [(m["id"], x["_id"]) for m in ms for x in R[m["id"]]["maps"]]; kv = goers("v", own, lambda p: open_match(tid, *p)); seen = films(); n_v = sum(x in seen for _, x in own)
+        ui.html(ui.h2("Matches", margin_top=30, right=f"<span style='font-size:13px; color:{ui.MUTED}'>{len(ms)} series · {len(tour.maps)} maps{f' · {n_v} VOD' + 's' * (n_v != 1) if n_v else ''}</span>")
+                + "".join(V.match_row(tour, m, best_kd(tour, m), k(m["id"]), lambda i, m=m: kv((m["id"], R[m["id"]]["maps"][i]["_id"])), seen) for m in ms))
+    if left_:
+        ui.html(ui.h2("Still to Play", margin_top=44 if ms else 30) + V.todo(tour, left_))
+    ui.html(ui.note("Tournament games stay on this page: they aren't in the Series Log and don't count toward regular stats.", 16, 12))
+
+
+def team_play(tour, ms):
+    """How each team plays together, from its VODs: rows for V.duos."""
+    P = F.fights(ms)["players"]; G = F.spacing(ms); sn = F.snd(ms)["players"]; rows = []
+    for x, tm in tour.teams.items():
+        q = [p for p in tm["players"] if p in P]
+        if not q:
+            continue
+        gaps = [G[p]["gap"] for p in q if p in G and G[p]["gap"] is not None]
+        n = lambda f, src=P: sum(src.get(p, {}).get(f, 0) for p in q)  # noqa: E731
+        d, tr, ow, ol, cw, ct = n("deaths"), n("traded"), n("open_k"), n("open_d"), n("clutch_wins", sn), n("clutch_tries", sn)
+        gap = sum(gaps) / len(gaps) if gaps else None
+        rows.append((x, tm["name"], {"gap": ((gap or 0) / 6, "—" if gap is None else f"{gap:.1f}s", "of sprinting"), "traded": (tr / max(d, 1), ui.pct(tr / max(d, 1)), f"{int(tr)} of {int(d)} deaths"),
+                                     "open": (ow / max(ow + ol, 1), ui.pct(ow / max(ow + ol, 1)), f"{int(ow)} of {int(ow + ol)}"), "clutch": (cw / max(ct, 1), str(int(cw)), f"of {int(ct)} chances")}))
+    return rows
+
+
+def new_stats(tour):
+    """One menu for everything, one thing at a time: the overview, the teams, then every figure from the VODs."""
+    t = tour.t
+    ui.html("<div style='height:18px'></div>")
+    scope = "this"
+    if len(TOURS) > 1:
+        scope = st.segmented_control("Scope", ["this", "all"], default="this", required=True, key="tn_scope", label_visibility="collapsed",
+                                     format_func={"this": "This Tournament", "all": "All Tournaments"}.get) or "this"
+        ui.html("<div style='height:8px'></div>")
+    tours_ = [tour] if scope == "this" else [Tour(d) for d in TOURS]
+    tids = {tt.t["_id"] for tt in tours_}
+    stats = any(p["tournament_id"] in tids for p in TD["t_player_matches"])
+    won = V.honors(tours_, fmt_date) if scope == "all" and any(FIN.get(x) for x in tids) else ""
+    run = V.road(tour) if scope == "this" else ""
+    ids_ = [x["_id"] for tt in tours_ for x in tt.maps if x["_id"] in vod_ids()]
+    seen = {x["mode"] for tt in tours_ for x in tt.maps if x["_id"] in ids_}
+    items = ([("", "Overview")] if stats else []) + ([("", "Past Winners")] if won else []) + ([("", "Teams")] if stats or run else []) + [(g, v) for g, v, m_ in K.FILM_VIEWS if seen & set(m_)]
+    if not items:
+        ui.splash("No stats yet", "Stats show up here once maps are entered with player stats. Winner-only results count in the bracket but have no stats.", "The scoreboard is napping")
+        return
+    key = "tn_stat"
+    def lend(x):
+        for tt in tours_:
+            m = next((m for m in tt.t["matches"] if any(y["_id"] == x for y in tt.R[m["id"]]["maps"])), None)
+            if m:
+                K.lend_colors(tt.color[tt.R[m["id"]]["a"]], tt.color[tt.R[m["id"]]["b"]])
+    film = lambda view: embed.show("film.py", season=t["title"], key="tn_film", tabs=lambda: "players", only=ids_, pick=None, view=view,  # noqa: E731
+                                   maps_at="Maps & Modes in Visualizations", go=lambda v: ss.__setitem__(key, v), lend=lend)
+    small = lambda x: f"<span style='font-size:13px; color:{ui.MUTED}'>{x}</span>"  # noqa: E731
+    n_maps = sum(len(tt.maps) for tt in tours_); done = sum(1 for tt in tours_ for m in tt.t["matches"] if tt.R[m["id"]]["status"] == "done")
+    count = f"{n_maps} map{'s' if n_maps != 1 else ''} · {done} series finished"
+
+    find.bar("tn", [find.entry(v, g or "Stats", f"x:{key}|{g}|{v}", f"{g}|{v}") for g, v in items], lambda x: ss.__setitem__(key, x.to), "Stat")
+    ui.html("<div style='height:4px'></div>")
+
+    @K.part
+    def views():
+        view, body = K.explorer(key, items, accordion=True, sections=True)
+        with body:
+            if view == "Overview":
+                ui.html(K.h2("Overview", right=small(count)) + "<div style='height:12px'></div>")
+                stats_tab(tour, scope, "players", between=(lambda: film("HEADLINES")) if ids_ else None)
+            elif view == "Past Winners":
+                ui.html(K.h2("Past Winners") + won)
+            elif view == "Teams":
+                stats_tab(tour, scope, "teams")
+                duo = "Duos" if t["size"] == 2 else "Team Play"
+                ms = scouted(tour) if scope == "this" and ids_ and t["size"] > 1 else []
+                if ms:
+                    ui.html(ui.h2(duo, margin_top=44, right=small(f"From {len(ms)} VOD{'s' if len(ms) != 1 else ''}"))
+                            + ui.note(f"Distance apart: how long a sprint to the {'partner' if t['size'] == 2 else 'nearest teammate'} takes.", 10, 13)
+                            + V.duos(team_play(tour, ms), tour.color))
+                if run:
+                    ui.html(ui.h2("Road to the Final" if t["format"] in ("se", "de") else "Round by Round", margin_top=44) + run)
+            else:
+                film(view)
+        K.explored()
+
+
+# ---------------------------------------------------------------- Setup: everything that needs the password
+def start_entry(tour, mid, x=None):
+    """Opens the map entry form for a match: a new map, or one already saved."""
+    rows = [p for p in tpms(tour.t["_id"]) if p["map_id"] == x["_id"]] if x else None
+    ss.tn_entry = {"tid": tour.t["_id"], "mid": mid, "draft": me.new_draft(ts[tour.t["title"]], x, rows) if x else me.new_draft(ts[tour.t["title"]])}
+    ss.tn_view = "entry"; ss["_kept_tn_tabs"] = "setup"; ss.pop("tn_tabs", None)
+
+
+def saved_line(tour):
+    """After a map is saved: what it did to the bracket."""
+    flash = ss.pop("tn_flash", None)
+    if not flash or flash.get("tid") != tour.t["_id"] or flash["mid"] not in tour.ms:
+        return
+    m = tour.ms[flash["mid"]]; r = tour.R[m["id"]]; ss["_tn_ed"] = m["id"]
+    msg = f"Map saved. {m['label']}: {tour.side_name(m, 'a')} {r['wa']}–{r['wb']} {tour.side_name(m, 'b')}."
+    if r["status"] == "done":
+        msg = f"Map saved. {tour.name(r['winner'])} win the {m['label']}."
+        ss.pop(f"tn_sel_{tour.t['_id']}", None)
+    ui.html(f"<div style='margin-top:18px; padding:12px 16px; background:{ui.BLUE}; color:{ui.LIGHT}; font-size:14px'>{escape(msg)}</div>")
+
+
+def confirm(flag, text, yes, do):
+    st.warning(text)
+    a, b = st.columns(2)
+    if a.button(yes, type="primary", key=f"{flag}_yes"):
+        do(); ss.pop(flag, None); st.rerun()
+    if b.button("Keep It", key=f"{flag}_no"):
+        ss.pop(flag, None); st.rerun()
+
+
+def results_admin(tour):
+    t = tour.t; tid = t["_id"]; R = tour.R; have = vod_ids()
+    saved_line(tour)
+    up = T.next_up(t, R)
+    ui.html(ui.h2("Enter Results", margin_top=30, right=f"<span style='font-size:13px; color:{ui.MUTED}'>{escape(t['name'])}</span>")
+            + ui.note("The series that can be played now, in whatever order suits who's around." if up else "Every series has been played.", 10, 13))
+    for mid in up:
+        m = tour.ms[mid]; r = R[mid]
+        with st.container(key=f"tn_row_{mid}"):
+            c1, c2 = st.columns([1.7, 1.5], vertical_alignment="center")
+            with c1:
+                ui.html(f"<div style='padding:10px 0'><div style='font-size:12px; color:{ui.MUTED}'>{escape(m['label'])} · Bo{m['bo']}{' · Live' if r['status'] == 'live' else ''}</div><div style='font-size:19px; margin-top:4px'>{escape(tour.name(r['a']))} "
+                        + (f"<b style='font-weight:600'>{r['wa']}–{r['wb']}</b>" if r["status"] == "live" else f"<span data-sc style='color:{ui.MUTED}'>vs</span>") + f" {escape(tour.name(r['b']))}</div></div>")
+            with c2, st.container(horizontal=True, gap="small", horizontal_alignment="right"):
+                st.button(f"Enter Map {len(r['maps']) + 1}", type="primary", key=f"tn_e_{mid}", on_click=start_entry, args=(tour, mid))
+                with st.popover("Winner Only"):
+                    ui.html(ui.note("For a series you don't want to enter stats for. Any maps already entered for it are kept.", 0, 13))
+                    for side in ("a", "b"):
+                        if st.button(f"{tour.name(r[side])} Won", key=f"tn_man_{mid}_{side}", width="stretch"):
+                            t.setdefault("manual", {})[mid] = side
+                            data.save_tournament(t); ss.pop(f"tn_sel_{tid}", None); ss["_tn_ed"] = mid; st.rerun()
+    if PRACTICE and up:
+        rng = random.Random()
+        with st.container(horizontal=True, gap="small", key="tn_sims"):
+            if st.button("Simulate a Map", key="tn_sim_map"):
+                sim_map(t, up[0], rng); after_save(t); st.rerun()
+            if st.button("Simulate the Series", key="tn_sim_series"):
+                sim_series(t, up[0], rng); st.rerun()
+            if st.button("Simulate the Rest", key="tn_sim_rest"):
+                with st.spinner("Simulating..."):
+                    sim_rest(t, rng)
+                st.rerun()
+    # what's been entered, one series at a time
+    ms = [m for m in t["matches"] if R[m["id"]]["maps"] or R[m["id"]]["manual"]][::-1]
+    if not ms:
+        return
+    n_v = sum(x["_id"] in have for x in tour.maps)
+    ui.html(ui.h2("Results Entered", margin_top=48, right=f"<span style='font-size:13px; color:{ui.MUTED}'>{n_v} of {len(tour.maps)} maps with a VOD</span>") + "<div style='height:14px'></div>")
+    lab = {}
+    for m in ms:
+        r = R[m["id"]]; sc = "winner only" if r["manual"] else f"{r['wa']}–{r['wb']}"
+        lab[m["id"]] = f"{m['label']} · {tour.name(r['a'])} vs {tour.name(r['b'])} · {sc}"
+    if "_tn_ed" in ss:                                       # the one just recorded
+        ss["tn_ed_pick"] = ss.pop("_tn_ed")
+    if ss.get("tn_ed_pick") not in lab:
+        ss.pop("tn_ed_pick", None)
+    mid = st.selectbox("Series", list(lab), format_func=lab.get, key="tn_ed_pick", label_visibility="collapsed")
+    m = tour.ms[mid]; r = R[mid]; lock = T.locked(t, R, mid); need = m["bo"] // 2 + 1
+    if not r["manual"] and (max(r["wa"], r["wb"]) > need or min(r["wa"], r["wb"]) >= need):
+        ui.html(f"<div style='margin-top:10px; padding:10px 12px; border-left:3px solid {ui.RUST}; font-size:13px'><b style='font-weight:600'>Check the results:</b> {r['wa']}–{r['wb']} is more maps than a Bo{m['bo']} needs "
+                f"(first to {need}). This can happen after editing a map. Edit or delete the extra map so the score is right.</div>")
+    for i, x in enumerate(r["maps"]):
+        with st.container(key=f"tn_row_{x['_id']}"):
+            c1, c2 = st.columns([1.7, 1.5], vertical_alignment="center")
+            with c1:
+                ui.html(f"<div style='display:grid; grid-template-columns:64px minmax(0,1fr) auto; gap:14px; align-items:center; padding:7px 0'><div>{ui.img_tag(x['map'])}</div><div><div style='font-size:14px; font-weight:600'>Map {x['map_no']} · {escape(x['map'])}</div>"
+                        f"<div style='font-size:12.5px; color:{ui.MUTED}'>{SHORT.get(x['mode'], x['mode'])} · won by {escape(tour.name(r['a'] if x['winner'] == 'A' else r['b']))}</div></div><span style='font-size:15px'>{x['score_a']}–{x['score_b']}</span></div>")
+            with c2, st.container(horizontal=True, gap="small", horizontal_alignment="right"):
+                if st.button("VOD Added ✓" if x["_id"] in have else "Add VOD", key=f"tn_vod_{x['_id']}", help="Opens League Admin → VOD Results in the Scorekeeper, where the reader's results file is added."):
+                    ss["sk_admin"] = "vod"; ss["_sk_land"] = True
+                    st.switch_page("pages/12_Scorekeeper.py")
+                st.button("Edit", key=f"tn_edm_{x['_id']}", on_click=start_entry, args=(tour, mid, x))
+                if i == len(r["maps"]) - 1 and not lock and st.button("Delete", key=f"tn_delm_{x['_id']}"):
+                    ss.tn_confirm_delm = x["_id"]
+        if ss.get("tn_confirm_delm") == x["_id"]:
+            def drop(x=x):
+                data.delete_tmap(x["_id"])
+                if T.redraw_after(t, R, mid):
+                    data.save_tournament(t)
+            confirm("tn_confirm_delm", f"Delete map {x['map_no']} ({x['map']})? Its player stats go too.", "Yes, Delete", drop)
+    if r["manual"]:
+        ui.html(ui.note(f"Winner recorded without stats: {escape(tour.name(r['winner']))}.", 10, 13))
+    ui.html("<div style='height:8px'></div>")
+    if lock:
+        ui.html(ui.note("Locked: a match that depends on this result has already started. Undo that one first.", 4, 12))
+    elif st.button("Undo This Result" if r["status"] == "done" else "Clear This Series", key="tn_undo"):
+        ss.tn_confirm_undo = mid
+    if ss.get("tn_confirm_undo") == mid:
+        def undo():
+            later = [d for d in T.dependents(t, mid) if tour.ms[d]["stage"] == "SW"]      # a Swiss round drawn from this result goes too
+            if later:
+                t["matches"] = [x for x in t["matches"] if x["id"] not in later]
+            t.get("manual", {}).pop(mid, None)
+            data.save_tournament(t); data.clear_tmatch(tid, mid); ss.pop(f"tn_sel_{tid}", None)
+        confirm("tn_confirm_undo", f"Clear {m['label']}? Its maps and player stats are deleted and the bracket goes back to before it was played.", "Yes, Clear It", undo)
+
+
+def new_setup(tour):
+    ui.screen("tn_setup", "form" if CAN_EDIT and ss.get("tn_form") else "main" if CAN_EDIT else "locked")
+    if not CAN_EDIT:
+        with st.container(key="tn_lock"):
+            unlock_box("run a tournament")
+        return
+    if ss.get("tn_form"):
+        setup_view()
+        return
+    if tour:
+        results_admin(tour)
+    ui.html(ui.h2("Tournaments", margin_top=52 if tour else 30) + ui.note("A new one: pick the game, the format, the players and the match lengths, and the bracket is drawn for you.", 10, 13) + "<div style='height:14px'></div>")
+    with st.container(horizontal=True, gap="small", vertical_alignment="center"):
+        if st.button("New Tournament", type="primary", key="tn_new"):
+            ss.tn_form = True; st.rerun()
+        if tour and st.button(f"Delete {tour.t['name']}", key="tn_delete"):
+            ss.tn_confirm_del = tour.t["_id"]
+        if not PRACTICE:
+            st.button("Switch to Practice Mode", type="tertiary", on_click=cb_practice, args=(True,), key="tn_practice_on")
+            if PW is not None and st.button("Log Out", type="tertiary", key="tn_logout"):
+                ss.sk_auth = False; st.rerun()
+    if tour and ss.get("tn_confirm_del") == tour.t["_id"]:
+        def gone():
+            data.delete_tournament(tour.t["_id"]); ss.pop("tn_cur", None)
+        confirm("tn_confirm_del", f"Delete {tour.t['name']}, its bracket and every map and stat entered for it? This can't be undone.", "Yes, Delete It", gone)
+
+
+def new_page():
+    st.html(V.css())
+    tour = None
+    if TOURS:
+        doc = SEL or TOURS[0]
+        if T.advance(doc, tmaps(doc["_id"]), team_kd(doc["_id"])):
+            data.save_tournament(doc); st.rerun()
+        tour = Tour(doc)
+        if not form_open:
+            ui.html(V.event(tour, fmt_date) + "<div style='height:14px'></div>")
+    tab = embed.kept_tabs("tn_tabs", {"bracket": "Bracket", "matches": "Matches", "stats": "Advanced Stats", "setup": "Setup"} if tour else {"bracket": "Tournaments", "setup": "Setup"})
+    if tab == "setup":
+        new_setup(tour)
+    elif not tour:
+        ui.splash("No tournaments yet", "Head to Setup to start one: pick the players, the format and the match lengths, and the bracket is drawn for you.", "The bracket has one seed so far")
+    else:
+        {"bracket": new_bracket, "matches": new_matches, "stats": new_stats}[tab](tour)
 
 
 # ===================================================================== route
 if view == "entry":
     entry_view()
-    st.stop()
-top = ui.tabs("tn_top", ["view", "setup"], {"view": "Tournaments", "setup": "Setup"})
-if top == "setup":
-    setup_tab()
-    st.stop()
-if not TOURS:
-    ui.html(ui.empty_box("No tournaments yet", "Head to Setup to start one: pick the players, the format and the match lengths, and the bracket is drawn for you."))
-    st.stop()
-doc = SEL or TOURS[0]
-if T.advance(doc, tmaps(doc["_id"]), team_kd(doc["_id"])):
-    data.save_tournament(doc); st.rerun()
-tour = Tour(doc)
-summary(tour)
-tab = ui.tabs("tn_tab", ["bracket", "matches", "stats"], {"bracket": "Bracket", "matches": "Matches", "stats": "Stats"})
-if tab == "bracket":
-    bracket_tab(tour)
-elif tab == "matches":
-    matches_tab(tour)
-else:
-    stats_tab(tour)
-if CAN_EDIT:
-    ui.html("<div style='height:40px'></div>")
-    with st.expander("Delete This Tournament"):
-        ui.html(ui.note(f"Deletes {escape(doc['name'])}, its bracket and every map and stat entered for it. This can't be undone.", 0, 13))
-        if st.button(f"Delete {doc['name']}", key="tn_delete"):
-            data.delete_tournament(doc["_id"])
-            ss.tn_goto = None; st.rerun()
+    page.stop()
+new_page()

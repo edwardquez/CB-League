@@ -130,27 +130,67 @@ def archetype(sp: pd.Series, n: int) -> tuple[str, str]:
     return label, f"Strongest at {a.lower()} and {b.lower()} this season."
 
 
-def ratings(d: pd.DataFrame, players: list[str]) -> tuple[dict, dict]:
-    """Matchup rating: every stat, best stretches count extra, recent maps a bit more."""
+SCALE = 400          # rating points per 10x odds, as in chess: 100 points apart wins about 64% of maps
+LAST = 0.5           # a map from last season counts half of one from this season...
+LAST_MAX = 20        # ...and no more than this many of them
+
+
+def _form(d: pd.DataFrame) -> pd.DataFrame:
+    """Each map's score across every stat, against everyone else in that mode that season (0 is average, 1 a standard deviation up)."""
     d = d.copy()
 
     def z(col):
-        g = d.groupby("mode")[col]
+        g = d.groupby(["title", "mode"])[col]
         return ((d[col] - g.transform("mean")) / g.transform("std")).fillna(0)
-    d["a"] = d.assists.fillna(d.groupby(["player", "mode"]).assists.transform("mean"))
-    d["obj"] = np.where(d["mode"] == "HP", d.hill_time, np.where(d["mode"] == "OVL", d.overloads,
-                        d.fbnet.fillna(0) + d.bombs_planted.fillna(0) * 0.6))
+    d["a"] = d.assists.fillna(d.groupby(["title", "player", "mode"]).assists.transform("mean"))
+    has = lambda c: d[c].astype(float).fillna(0) if c in d else 0.0  # noqa: E731
+    # what the objective is worth: seconds on the hill, overloads, first bloods and plants, or Hijack's plants (a dunk is worth two thrown in)
+    d["obj"] = np.select([d["mode"] == "HP", d["mode"] == "OVL", d["mode"] == "HJ"],
+                         [d.hill_time.astype(float), d.overloads.astype(float), 2 * has("dunks") + has("remote_plants")],
+                         d.fbnet.astype(float).fillna(0) + d.bombs_planted.astype(float).fillna(0) * 0.6)
     d["comp"] = 0.45 * z("mar") + 0.2 * z("net") + 0.15 * z("damage") + 0.15 * z("obj") + 0.05 * z("a")
+    return d
+
+
+def ratings(d: pd.DataFrame, players: list[str], prior: pd.DataFrame | None = None) -> tuple[dict, dict]:
+    """Matchup rating: every stat, best stretches count extra, recent maps a bit more. prior: last season's maps, which count half each,
+    20 of them at most, so a new season starts from what's known and this season's maps take over as they come in.
+    Returns ({player: rating}, {player: [maps this season, typical map, best stretches, confidence %, maps leaned on from last season]})."""
+    d = _form(d); old = _form(prior) if prior is not None and len(prior) else None
     R, det = {}, {}
     for p in players:
-        x = d[d.player == p].sort_values("seq"); n = len(x)
+        x = d[d.player == p].sort_values(["title", "seq"]).comp.to_numpy(); n = len(x)
         if not n:
             continue
+        y = old[old.player == p].sort_values("seq").comp.to_numpy() if old is not None else x[:0]; m = len(y)
         w = np.linspace(0.6, 1.0, n)
-        avg = np.average(x.comp, weights=w); peak = np.percentile(x.comp, 75)
-        sc = (0.65 * avg + 0.35 * peak) * n / (n + 4)
-        R[p] = int(round(1500 + 300 * sc)); det[p] = [n, round(avg, 2), round(peak, 2), round(n / (n + 4) * 100)]
+        if m:
+            x = np.concatenate([y, x]); w = np.concatenate([np.linspace(0.6, 1.0, m) * LAST * min(1, LAST_MAX / m), w])
+        avg = np.average(x, weights=w)
+        if m:
+            o = np.argsort(x); at = np.cumsum(w[o]) - w[o] / 2
+            peak = float(np.interp(0.75, at / w.sum(), x[o]))
+        else:
+            peak = np.percentile(x, 75)
+        k = n + LAST * min(m, LAST_MAX)
+        sc = (0.65 * avg + 0.35 * peak) * k / (k + 4)
+        R[p] = int(round(1500 + 300 * sc)); det[p] = [n, round(avg, 2), round(peak, 2), round(k / (k + 4) * 100), min(m, LAST_MAX)]
     return R, det
+
+
+def chance(a: float, b: float) -> float:
+    """How likely the side rated a is to win a map against the side rated b (average ratings).
+
+    What a rating gap is worth was worked out two ways that agree: how far apart two teams' play has to be before the better one wins, set
+    against how much a team's play moves from map to map; and every map of both seasons replayed with the ratings as they stood before it."""
+    return 1 / (1 + 10 ** ((b - a) / SCALE))
+
+
+def series_chance(p: float, best_of: int = 5) -> float:
+    """The chance of taking the series, from the chance of taking each map."""
+    from math import comb
+    k = best_of // 2 + 1
+    return sum(comb(k - 1 + i, i) * p ** k * (1 - p) ** i for i in range(k))
 
 
 def clutch(d: pd.DataFrame, players: list[str]) -> dict:

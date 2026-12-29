@@ -1,11 +1,12 @@
-# Base theme (Harbour Sunrise, the light mode; Hanken Grotesk). The Dark mode switch in the sidebar
-# swaps in Pastel Night Shade with CSS (cbl/ui/styles.py). Streamlit reads this
-# file automatically, locally and on Streamlit Cloud.
+# Base theme (Hanken Grotesk). The app opens in Pastel Night Shade; the Dark Mode switch in the sidebar swaps in
+# Harbour Sunrise. Both are drawn by cbl/ui/styles.py. These colors are what widgets start from (Harbour Sunrise's),
+# except the page background: the dark one, so nothing light flashes by while a page is still opening.
+# Streamlit reads this file automatically, locally and on Streamlit Cloud.
 
 [theme]
 base = "light"
 primaryColor = "#1C4A5E"
-backgroundColor = "#DCE3E2"
+backgroundColor = "#0D162A"
 secondaryBackgroundColor = "#E9EEEC"
 textColor = "#1F2F37"
 linkColor = "#1C4A5E"
@@ -23,7 +24,7 @@ dataframeBorderColor = "#BCC9CA"
 dataframeHeaderBackgroundColor = "#E9EEEC"
 
 [theme.sidebar]
-backgroundColor = "#CDD8D8"
+backgroundColor = "#0A1226"
 secondaryBackgroundColor = "#DCE3E2"
 
 [client]
@@ -32,7 +33,9 @@ toolbarMode = "minimal"
 [server]
 headless = true
 enableStaticServing = true
+enableWebsocketCompression = true   # pages reach a phone at about a third of the size
 maxUploadSize = 10   # MB; scoreboard screenshots are about 0.5 MB
 
 [runner]
 magicEnabled = false   # never print stray values on the page
+postScriptGC = false   # after every click Streamlit would sweep the memory, and with the VODs in it that is a tenth of a second of waiting; Python sweeps it on its own anyway

@@ -1,21 +1,20 @@
-"""Standings: rankings by stat, overall and per mode."""
+"""Standings: rankings by stat, overall and per mode, and the season they came from, series by series."""
 import streamlit as st
 
 from cbl import data
-from cbl.ui import page, styles as ui
+from cbl.ui import live, page, styles as ui
 
 page.start("Standings")
 season = page.header("Standings")
 e = data.engine(page.title_id(season))
 if e.empty:
-    ui.html(ui.empty_box(f"No {data.titles().get(season, {}).get('name', '')} games yet",
-                         "Standings fill in after the first series is entered."))
-    st.stop()
+    ui.splash(f"No {data.titles().get(season, {}).get('name', '')} games yet", "Standings fill in after the first series is entered.", "Everyone's tied for first")
+    page.stop()
 
 MODES = [m for m in ["HP", "SND", "OVL", "HJ"] if m in set(e.pm["mode"])]
 NAMES = {"ALL": "Overall", "HP": "Hardpoint", "SND": "SnD", "OVL": "Overload", "HJ": "Hijack"}
 LONG = {"ALL": "All modes", "HP": "Hardpoint", "SND": "Search and Destroy", "OVL": "Overload", "HJ": "Hijack"}
-scope = st.segmented_control("Mode", ["ALL"] + MODES, default="ALL", format_func=NAMES.get, key="st_scope",
+scope = st.segmented_control("Mode", ["ALL"] + MODES, default="ALL", format_func=NAMES.get, required=True, key="st_scope",
                              label_visibility="collapsed") or "ALL"
 t = e.standings(None if scope == "ALL" else scope)
 
@@ -49,7 +48,7 @@ FIN = [("fin", "Finishing", "Finishing · Kills Above Expected", "Kills per map 
         lambda v: ui.sg(v, 2))]
 defs = BASE + EXTRA.get(scope, []) + (FIN if "fin" in t else [])
 keys = [d[0] for d in defs]
-stat = st.pills("Stat", keys, default="mar", format_func=lambda k: next(d[1] for d in defs if d[0] == k), key="st_stat",
+stat = st.pills("Stat", keys, default="mar", format_func=lambda k: next(d[1] for d in defs if d[0] == k), required=True, key="st_stat",
                 label_visibility="collapsed") or "mar"
 if stat not in keys:
     stat = "mar"
@@ -78,12 +77,31 @@ for i, (p, r) in enumerate(rows.iterrows()):
              f"animation-delay:{min(i, 12) * .05:.2f}s'></div></div>"
              f"<span class='cbn {'cb-lbtop' if top else ''}' data-cud='{.05 * i:.2f}' style='text-align:right; font-size:{28 if top else 17}px; font-weight:{300 if top else 500}; color:{ui.BLUE if top else ui.INK}; "
              f"font-variant-numeric:tabular-nums'>{d[4](v)}</span>{tp}</div>")
-ui.html("<div style='margin-top:32px; display:flex; align-items:baseline; gap:10px; flex-wrap:wrap'>"
-        f"<div role='heading' class='cb-h2' style='margin:0; font-weight:300; font-size:34px; letter-spacing:-0.5px'>{d[2]}</div>"
-        f"<span style='font-size:14px; color:{ui.MUTED}'>· {LONG[scope]}</span></div>" + ui.note(d[3], 6, 14)
-        + f"<div class='cb-fig' style='margin-top:18px'>{html}</div>"
+html = (f"<div class='cb-fig' style='margin-top:18px'>{html}</div>"
         + "<style>@media (max-width: 640px) { .cb-lb { grid-template-columns: 30px minmax(0,104px) minmax(0,1fr) 72px !important; }"
           " .cb-lbtop { font-size: 22px !important; } .cb-lbn { white-space: normal !important; } }</style>")
+
+
+# ---- the same ranking as it stood after every series: the page's script plays it, and that list is what shows without it
+F = {"mar": "sg1", "mpm": "sg2", "kd": "f2", "pm": "si", "kpm": "f1", "dmg": "n0", "wp": "pc", "stk": "i", "hill": "ms", "obj": "f1", "data": "n0", "fin": "sg2"}
+CMP = ["mar", "mpm", "kd", "kpm", "dmg", "wp", "stk"] + [x[0] for x in EXTRA.get(scope, []) if x[0] != "hjp"]
+if stat not in CMP:
+    CMP.append(stat)
+by = e.standings_by_series(None if scope == "ALL" else scope)
+several = e.series["title"].nunique() > 1
+short = {t_["_id"]: t_.get("short") or t_["_id"] for t_ in data.titles().values()} if several else {}
+steps, snaps = [], []
+for s_, tb in by:
+    n_ = int(s_["series_no"]); d_ = s_["date"]
+    steps.append({"n": str(n_), "full": (f"{short.get(s_['title'], s_['title'])} " if several else "") + f"Series {n_}", "d": f"{d_.strftime('%b')} {d_.day}" + (f", {d_.year}" if several else ""),
+                  "A": list(s_["team_a"]), "B": list(s_["team_b"]), "a": int(s_["wins_a"]), "b": int(s_["wins_b"]), "win": s_["winner"] if s_["winner"] in ("A", "B") else ""})
+    snaps.append({p: {k: round(float(r[k]), 4) for k in dict.fromkeys(["n", "w"] + CMP) if k in r and r[k] == r[k] and r[k] is not None} for p, r in (tb.iterrows() if len(tb) else ())})
+order = list(rows.index) + [p for p in t.index if p not in rows.index]
+ui.html("<div style='margin-top:30px; display:flex; align-items:baseline; justify-content:space-between; gap:4px 16px; flex-wrap:wrap; border-bottom:2px solid " + ui.INK + "; padding-bottom:8px'>"
+        f"<div role='heading' class='cb-h2' style='margin:0; font-weight:300; font-size:34px; letter-spacing:-0.5px'>{d[2]}</div>"
+        f"<span style='font-size:13px; color:{ui.MUTED}'>{LONG[scope]}</span></div>" + ui.note(d[3], 10, 14)
+        + live.race({"season": str(season), "players": order, "steps": steps, "snaps": snaps, "stat": stat, "sel": order[:2], "least": min_maps, "cmp": ["n"] + CMP,
+                     "stats": {x[0]: {"l": x[1], "f": F.get(x[0], "i"), "low": bool(len(x) > 5 and x[5])} for x in defs if x[0] in CMP}}, html, key="standings"))
 
 # full table (Hijack's plants are left out here: they're just dunks plus remote plants, which both have columns;
 # remote plants and interceptions get their short scoreboard names so the table fits)
@@ -115,11 +133,11 @@ for p, r in t.sort_values("mar", ascending=False).iterrows():
 ui.html("<div style='height:28px'></div>")
 c1, c2 = st.columns([3, 1], vertical_alignment="center")
 with c1:
-    ui.html(ui.label(f"Full table · {LONG[scope]}"))
+    ui.html(ui.label(f"Full table · {LONG[scope]} · the whole season" if season not in (None, "ALL") else f"Full table · {LONG[scope]}"))
 with c2:
     st.download_button("Download CSV", t.round(3).to_csv().encode(), file_name=f"standings_{season}_{scope}.csv", mime="text/csv",
                        width="stretch")
 ui.html("<div style='margin-top:4px'>" + ui.table_pc(cols, body, [0, 2, 3, 5], f"stfull_{scope}", min_width=860 if scope == "HJ" else 760, cell_pad="9px 8px") + "</div>"
         + ui.legend([("".join(ui.swatch(c, 14, 12) for c in ui.pal()["ramp"]), "Lowest → highest"),
                      (ui.swatch(ui.mix(ui.ramp(.5), ui.BG, .65)), f"Faded: fewer than {min_maps} maps")])
-        + ui.note("Each column is shaded by where the player ranks in this view: " + ui.better() + ". Lower is better for First Deaths.", 6, 12))
+        + ui.note("Shaded by rank: " + ui.better() + ". Lower is better for First Deaths.", 6, 12))
