@@ -171,7 +171,7 @@ else:
 left, right = st.columns([2.4, 1.2], vertical_alignment="bottom")
 with left:
     named = SEL and not form_open
-    ui.html(ui.eyebrow(("Tournament · " if named else "") + f"{ts.get(game, {}).get('name', '')} · {ts.get(game, {}).get('year', '')}") + ui.h1(SEL["name"] if named else "Tournaments"))
+    ui.html(ui.eyebrow(("Tournament · " if named else "") + f"{ts.get(game, {}).get('name', '')} · {ts.get(game, {}).get('year', '')}") + ui.h1(SEL["name"] if named else "Tournaments") + "<style>@media (max-width: 640px) { .tn-gap { height: 12px; } }</style><div class='tn-gap'></div>")
 with right:
     if view == "main" and TOURS and not form_open:
         if ss.get("tn_pick") != cur_id:
@@ -523,7 +523,7 @@ def stats_tab(tour, scope=None, part=None, between=None):
         ui.html(ui.h2("Players", margin_top=36, right="" if part else f"<span style='font-size:12px; color:{ui.MUTED}'>{escape(t['name'] if scope == 'this' else 'All Tournaments')}</span>")
                 + (K.fit_table([cols[0], *cols[3:], *cols[1:3]], [[r[0], *r[3:], *r[1:3]] for r in body], "tn_players", min_width=600, cell_pad="8px 6px") if part else ui.table(cols, body, min_width=760))
                 + f"<div style='display:flex; flex-wrap:wrap; gap:6px 18px; margin-top:10px; font-size:12px; color:{ui.MUTED}'>"
-                + f"<span>Shaded: lowest → highest</span><span>Grey: under {MINMAPS} maps, not shaded</span></div>")
+                + f"<span>Shaded: lowest → highest</span><span>Gray: under {MINMAPS} maps, not shaded</span></div>")
         if mar is not None:
             ui.html(ui.note(f"MAR is Provisional here: it's calibrated on 3v3 and 4v4 games, and these are {t['size']}v{t['size']}.", 10, 12))
     if part == "players":
@@ -1101,7 +1101,7 @@ def team_play(tour, ms):
             continue
         gaps = [G[p]["gap"] for p in q if p in G and G[p]["gap"] is not None]
         n = lambda f, src=P: sum(src.get(p, {}).get(f, 0) for p in q)  # noqa: E731
-        d, tr, ow, ol, cw, ct = n("deaths"), n("traded"), n("open_k"), n("open_d"), n("clutch_wins", sn), n("clutch_tries", sn)
+        d, tr, ow, ol, cw, ct = n("deaths"), n("traded"), n("open_k"), n("open_d"), n("clutch_wins", sn), n("clutch_n", sn)
         gap = sum(gaps) / len(gaps) if gaps else None
         rows.append((x, tm["name"], {"gap": ((gap or 0) / 6, "—" if gap is None else f"{gap:.1f}s", "of sprinting"), "traded": (tr / max(d, 1), ui.pct(tr / max(d, 1)), f"{int(tr)} of {int(d)} deaths"),
                                      "open": (ow / max(ow + ol, 1), ui.pct(ow / max(ow + ol, 1)), f"{int(ow)} of {int(ow + ol)}"), "clutch": (cw / max(ct, 1), str(int(cw)), f"of {int(ct)} chances")}))

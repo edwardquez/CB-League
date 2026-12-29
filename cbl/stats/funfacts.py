@@ -225,10 +225,10 @@ def facts(player_matches: list[dict], matches: list[dict], series: list[dict], n
         for (p, m), rs in mon.items():
             w = sum(r["result"] == "W" for r in rs); n = len(rs)
             if n >= 10: hot.append((lg(tail(w, n, .5)), p, m, w, n - w))
-        if hot:
+        if hot and len(months) > 1:                     # (a season one month long has no best month)
             sc, p, m, w, l = max(hot)
             mname = dt.date.fromisoformat(m + "-01").strftime("%B")
-            add("Streaks & Form", "Hottest Month", f"{w}–{l} in {mname}", f"{p}'s best month. The rest of the season: " + (lambda o: f"{o[0]}–{o[1]}.")([sum(r["result"] == "W" for (q, mm), rs in mon.items() if q == p and mm != m for r in rs), sum(r["result"] != "W" for (q, mm), rs in mon.items() if q == p and mm != m for r in rs)]), sc, p, "pos")
+            add("Streaks & Form", "Hottest Month", f"{w}–{l} in {mname}", f"{p}'s best month." + (lambda o: f" The rest of the season: {o[0]}–{o[1]}." if sum(o) else "")([sum(r["result"] == "W" for (q, mm), rs in mon.items() if q == p and mm != m for r in rs), sum(r["result"] != "W" for (q, mm), rs in mon.items() if q == p and mm != m for r in rs)]), sc, p, "pos")
         # back from a long break
         back = []
         for p in regulars:

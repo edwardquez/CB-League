@@ -91,6 +91,55 @@ def _shimmer(key: str) -> str:
             f"--H:max(100vh, {100 / a:.2f}vw)'>{sw}{em}</div>")
 
 
+def _shim_css(dark: bool) -> str:
+    return f"""/* ---- shimmer ---- */
+.cb-shim {{ position: fixed; left: 50%; top: 50%; width: var(--W); height: var(--H); transform: translate(-50%, -50%); overflow: hidden;
+  pointer-events: none; z-index: -1; }}
+.cb-shim.cb-ph {{ display: none; }}
+@media (max-width: 640px) {{ .cb-shim.cb-dk {{ display: none; }} .cb-shim.cb-ph {{ display: block; }} }}
+.cb-shim .emb {{ position: absolute; width: var(--s); height: var(--s); margin: calc(var(--s) / -2) 0 0 calc(var(--s) / -2); border-radius: 50%;
+  background: rgb(255,244,220); box-shadow: 0 0 calc(var(--s) * 2) calc(var(--s) * .6) rgba(var(--c), .75), 0 0 calc(var(--s) * 5) calc(var(--s) * 1.4) rgba(var(--c), .28);
+  animation: embPulse var(--d) ease-in-out var(--dl) infinite alternate; will-change: opacity, transform; }}
+.cb-shim .emb.drift {{ animation: embPulse var(--d) ease-in-out var(--dl) infinite alternate, embRise var(--rise) linear var(--dl) infinite; }}
+@keyframes embPulse {{ from {{ opacity: .35; }} to {{ opacity: 1; }} }}
+@keyframes embRise {{ 0% {{ transform: translate(0, 0); }} 50% {{ transform: translate(6px, -34px); }} 100% {{ transform: translate(-4px, -70px); }} }}
+.cb-shim .emb.dim {{ animation-name: embPulseDim; }} .cb-shim .emb.dim.drift {{ animation-name: embPulseDim, embRise; }}
+@keyframes embPulseDim {{ from {{ opacity: .2; }} to {{ opacity: .68; }} }}
+.cb-shim .sweep {{ position: absolute; transform-origin: 0 50%; overflow: hidden; }}
+.cb-shim .sweep b {{ position: absolute; top: 0; bottom: 0; left: 0; width: 140px; border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(150,200,230,.20), rgba(150,200,230,.07) 60%, rgba(150,200,230,0));
+  transform: translateX(-160px); opacity: 0; animation: sweep var(--sdur) cubic-bezier(.45,0,.4,1) var(--sd) infinite; will-change: transform, opacity; }}
+@keyframes sweep {{ 0% {{ transform: translateX(-160px); opacity: 0; }} 4% {{ opacity: 1; }} 22% {{ transform: translateX(var(--len)); opacity: 0; }} 100% {{ transform: translateX(var(--len)); opacity: 0; }} }}
+.cb-shim .sweep.rare b {{ animation-name: sweepRare; }}
+/* motion.js running: it lights the embers and runs the sweeps itself, at random */
+.cb-shim.cb-live > .emb:not(.live) {{ display: none; }}
+.cb-shim.cb-live .emb.live {{ animation: none; opacity: 0; will-change: opacity, transform; }}
+.cb-shim.cb-live .sweep b {{ animation: none; opacity: 0; }}
+@keyframes sweepRare {{ 0% {{ transform: translateX(-160px); opacity: 0; }} 2% {{ opacity: .6; }} 10% {{ transform: translateX(var(--len)); opacity: 0; }} 100% {{ transform: translateX(var(--len)); opacity: 0; }} }}
+{'' if dark else '''
+.cb-shim .emb { --s2: calc(var(--s) * 1.6); width: var(--s2); height: var(--s2); background: #fff;
+  box-shadow: 0 0 0 1px rgba(150,110,80,.28), 0 0 calc(var(--s) * 2) calc(var(--s) * .7) rgba(255,250,240,.95), 0 0 calc(var(--s) * 6) calc(var(--s) * 1.8) rgba(var(--c), .7); }
+.cb-shim .sweep { height: 16px !important; margin-top: -8px !important; }
+.cb-shim .sweep b { width: 220px; background: radial-gradient(closest-side, rgba(255,252,244,.95), rgba(255,236,214,.45) 55%, rgba(255,255,255,0)); animation-name: sweepLt; }
+@keyframes sweepLt { 0% { transform: translateX(-220px); opacity: 0; } 5% { opacity: 1; } 35% { transform: translateX(var(--len)); opacity: 0; } 100% { transform: translateX(var(--len)); opacity: 0; } }
+'''}
+@media (prefers-reduced-motion: reduce) {{ .cb-shim .emb, .cb-shim .sweep b {{ animation: none !important; }} .cb-shim .sweep b {{ display: none; }} }}"""
+
+
+def ground(sel: str, dark: bool) -> tuple[str, str]:
+    """The page's own ground (the painting, its vignette, the embers) for a page inside the page that fills the screen, like the VOD's
+    full screen: the styles for `sel`, and what goes inside it. The addresses don't start with a slash: on Streamlit's servers the app
+    isn't at the top of its address, so one that does finds nothing there and leaves a flat colour."""
+    c, m = (SHADE, "shade") if dark else (DAWN, "dawn"); one, two = _tex(f"{m}-desk.webp"), _tex(f"{m}-desk@2x.webp")
+    return (f"{sel} {{ position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; background: {c['bg']}; }}\n"
+            f"{sel}::before, {sel}::after {{ content: ''; position: absolute; inset: 0; }}\n"
+            f"{sel}::before {{ background: url({one}) center / cover no-repeat; background-image: image-set(url({one}) 1x, url({two}) 2x); }}\n"
+            f"@media (min-width: 1921px) {{ {sel}::before {{ background-image: url({two}); }} }}\n"
+            f"@media (pointer: coarse) and (max-width: 950px) {{ {sel}::before {{ background-image: url({one}); }} }}\n"
+            f"{sel}::after {{ background: radial-gradient(ellipse 75% 70% at 50% 45%, transparent 55%, {c['vignette']} 100%); }}\n"
+            f"{_shim_css(dark)}\n{sel} .cb-shim {{ position: absolute; z-index: auto; }}", _shimmer(f"{m}-desk"))
+
+
 def _tex(name: str) -> str:
     """Address of a background image, tagged with the file's last-changed time (…/dawn-desk.webp?v=1734500000).
     Browsers keep images by their address, so after the file is replaced the tag changes and every browser fetches
@@ -134,38 +183,7 @@ html, body {{ background: {c['bg']} !important; }}   /* past the page's edge, wh
 [data-testid="stMainBlockContainer"] {{ max-width: 1040px; padding-top: 2rem; padding-bottom: 5rem; }}
 .cb {{ line-height: normal; }}
 .cb table[style*="border-spacing"] td, .cb table[style*="border-spacing"] th {{ line-height: 1.6; }}
-/* ---- shimmer ---- */
-.cb-shim {{ position: fixed; left: 50%; top: 50%; width: var(--W); height: var(--H); transform: translate(-50%, -50%); overflow: hidden;
-  pointer-events: none; z-index: -1; }}
-.cb-shim.cb-ph {{ display: none; }}
-@media (max-width: 640px) {{ .cb-shim.cb-dk {{ display: none; }} .cb-shim.cb-ph {{ display: block; }} }}
-.cb-shim .emb {{ position: absolute; width: var(--s); height: var(--s); margin: calc(var(--s) / -2) 0 0 calc(var(--s) / -2); border-radius: 50%;
-  background: rgb(255,244,220); box-shadow: 0 0 calc(var(--s) * 2) calc(var(--s) * .6) rgba(var(--c), .75), 0 0 calc(var(--s) * 5) calc(var(--s) * 1.4) rgba(var(--c), .28);
-  animation: embPulse var(--d) ease-in-out var(--dl) infinite alternate; will-change: opacity, transform; }}
-.cb-shim .emb.drift {{ animation: embPulse var(--d) ease-in-out var(--dl) infinite alternate, embRise var(--rise) linear var(--dl) infinite; }}
-@keyframes embPulse {{ from {{ opacity: .35; }} to {{ opacity: 1; }} }}
-@keyframes embRise {{ 0% {{ transform: translate(0, 0); }} 50% {{ transform: translate(6px, -34px); }} 100% {{ transform: translate(-4px, -70px); }} }}
-.cb-shim .emb.dim {{ animation-name: embPulseDim; }} .cb-shim .emb.dim.drift {{ animation-name: embPulseDim, embRise; }}
-@keyframes embPulseDim {{ from {{ opacity: .2; }} to {{ opacity: .68; }} }}
-.cb-shim .sweep {{ position: absolute; transform-origin: 0 50%; overflow: hidden; }}
-.cb-shim .sweep b {{ position: absolute; top: 0; bottom: 0; left: 0; width: 140px; border-radius: 50%;
-  background: radial-gradient(closest-side, rgba(150,200,230,.20), rgba(150,200,230,.07) 60%, rgba(150,200,230,0));
-  transform: translateX(-160px); opacity: 0; animation: sweep var(--sdur) cubic-bezier(.45,0,.4,1) var(--sd) infinite; will-change: transform, opacity; }}
-@keyframes sweep {{ 0% {{ transform: translateX(-160px); opacity: 0; }} 4% {{ opacity: 1; }} 22% {{ transform: translateX(var(--len)); opacity: 0; }} 100% {{ transform: translateX(var(--len)); opacity: 0; }} }}
-.cb-shim .sweep.rare b {{ animation-name: sweepRare; }}
-/* motion.js running: it lights the embers and runs the sweeps itself, at random */
-.cb-shim.cb-live > .emb:not(.live) {{ display: none; }}
-.cb-shim.cb-live .emb.live {{ animation: none; opacity: 0; will-change: opacity, transform; }}
-.cb-shim.cb-live .sweep b {{ animation: none; opacity: 0; }}
-@keyframes sweepRare {{ 0% {{ transform: translateX(-160px); opacity: 0; }} 2% {{ opacity: .6; }} 10% {{ transform: translateX(var(--len)); opacity: 0; }} 100% {{ transform: translateX(var(--len)); opacity: 0; }} }}
-{'' if dark else '''
-.cb-shim .emb { --s2: calc(var(--s) * 1.6); width: var(--s2); height: var(--s2); background: #fff;
-  box-shadow: 0 0 0 1px rgba(150,110,80,.28), 0 0 calc(var(--s) * 2) calc(var(--s) * .7) rgba(255,250,240,.95), 0 0 calc(var(--s) * 6) calc(var(--s) * 1.8) rgba(var(--c), .7); }
-.cb-shim .sweep { height: 16px !important; margin-top: -8px !important; }
-.cb-shim .sweep b { width: 220px; background: radial-gradient(closest-side, rgba(255,252,244,.95), rgba(255,236,214,.45) 55%, rgba(255,255,255,0)); animation-name: sweepLt; }
-@keyframes sweepLt { 0% { transform: translateX(-220px); opacity: 0; } 5% { opacity: 1; } 35% { transform: translateX(var(--len)); opacity: 0; } 100% { transform: translateX(var(--len)); opacity: 0; } }
-'''}
-@media (prefers-reduced-motion: reduce) {{ .cb-shim .emb, .cb-shim .sweep b {{ animation: none !important; }} .cb-shim .sweep b {{ display: none; }} }}
+{_shim_css(dark)}
 /* ---- sidebar ---- */
 [data-testid="stSidebar"] {{ background: linear-gradient(180deg, {c['side1']}, {c['side2']}) !important; border-right: 1px solid {'rgba(120,140,145,.35)' if not dark else 'rgba(54,85,122,.6)'}; }}
 [data-testid="stSidebar"] > div {{ background: transparent; }}
@@ -383,6 +401,9 @@ html.cb-floating .cb-tip:not(.cb-tip-float) {{ display: none !important; }}
     margin-bottom: 0 !important; padding-bottom: 2px; }}
   .st-key-pv_outlook_row [data-testid="stMarkdownContainer"]:has(.cb-h2) {{ margin-bottom: 0 !important; padding-bottom: 10px !important; }}
 }}
+/* a word standing beside a picker (Player, Compare With, vs): level with the box, which has some room kept under it */
+@media (min-width: 641px) {{ .cb-by {{ position: relative; top: -8px; }} }}
+@media (max-width: 640px) {{ [class*="st-key-cb_right_"] {{ justify-content: flex-start !important; }} .cb-byr {{ text-align: left !important; margin-top: 10px; }} }}      /* buttons at the end of a title's line go under it on a phone, from the left */
 /* between a phone and a full-size screen: the season picker keeps the room its words need, going under the title where there isn't any beside it */
 @media (min-width: 641px) and (max-width: 1240px) {{
   .st-key-cb_head [data-testid="stHorizontalBlock"] {{ flex-wrap: wrap !important; row-gap: 22px !important; }}
@@ -559,9 +580,19 @@ def screen(key: str, at) -> None:
     st.markdown(mark(key, at).replace("'cb-at'", "'cb-at cb-at0'"), unsafe_allow_html=True)
 
 
+# "1 maps", from a count that happened to be one. (Not "0.1 kills", "11 maps" or "Map 1 kills".)
+_ONE = re.compile(r"(?<![\d.,:–−+\-/×~#])(?<![Ss]eries )(?<!Map )(?<!Team )(?<!Round )(?<!Site )(?<!Game )\b1 ([Mm]ap|[Gg]ame|[Rr]ound|[Kk]ill|[Dd]eath|[Pp]lant|[Pp]layer|[Pp]oint|[Tt]ime|[Tt]rade|[Tt]eam|[Hh]ill|[Ff]ight|[Dd]uel|[Mm]eeting|[Ww]in|[Rr]un|[Ss]pawn|[Pp]lay)s\b")
+_ONE2 = re.compile(r"(?<![\d.,:–−+\-/×~#])\b1 ([Cc]arr|[Rr]ivalr)ies\b")
+
+
+def one(text: str) -> str:
+    """1 map, not 1 maps."""
+    return _ONE2.sub(r"1 \1y", _ONE.sub(r"1 \1", text)) if "1 " in text else text
+
+
 def html(markup: str, sentence: bool = False) -> None:
     """Page HTML. Its words are set in Title Case (see title_html) unless sentence=True, for long reference text."""
-    body = markup if sentence else title_html(markup)
+    body = one(markup); body = body if sentence else title_html(body)
     st.markdown(f"<div class='cb'>{stagger(countups(body))}</div>", unsafe_allow_html=True)
 
 
@@ -689,7 +720,8 @@ def countups(markup: str) -> str:
 def sg(v, d=1) -> str:
     if v is None or pd.isna(v):
         return "—"
-    return ("+" if v >= 0 else "−") + f"{abs(v):.{d}f}"
+    s = f"{abs(v):.{d}f}"
+    return s if float(s) == 0 else ("+" if v > 0 else "−") + s          # (what rounds to nothing has no sign: 0.00, never −0.00)
 
 
 def mmss(v) -> str:
@@ -982,6 +1014,30 @@ def splash(title: str, body: str, quip: str = "", button: str = "", on_click=Non
 def legend(items: list[tuple[str, str]]) -> str:
     return ("<div style='display:flex; flex-wrap:wrap; gap:6px 18px; margin-top:10px; font-size:12px; color:" + pal()["muted"] + "'>"
             + "".join(f"<span style='display:inline-flex; align-items:center; gap:6px'>{sw}{escape(t)}</span>" for sw, t in items) + "</div>")
+
+
+def mode_bar(counts: dict, names: dict, label: str, delay: float = .15) -> str:
+    """How many maps of each mode: one bar in parts, and under it what each part is, with its colour (so a small part's words don't have to fit it)."""
+    c = pal(); keys = [k for k in counts if counts[k]]
+    col = dict(zip([k for k in ("HP", "SND", "OVL", "HJ") if k in keys], (c["ink"], c["blue"], c["steel"], mix(c["bg"], c["steel"], .5))))
+    bar = "".join(f"<div class='cb-gx' style='flex:{counts[k]} 1 0; background:{col.get(k, c['steel'])}; animation-delay:{delay + i * .22:.2f}s'></div>" for i, k in enumerate(keys))
+    return (f"<div role='img' aria-label='{label}: {', '.join(f'{names.get(k, k)} {counts[k]}' for k in keys)}' style='display:flex; gap:3px; height:14px; margin-top:10px'>{bar}</div>"
+            "<div style='display:flex; gap:6px 22px; flex-wrap:wrap; margin-top:10px; font-size:13px'>"
+            + "".join(f"<span style='display:inline-flex; align-items:center; gap:7px; white-space:nowrap'>{swatch(col.get(k, c['steel']), 10, 10)}{names.get(k, k)} {counts[k]}</span>" for k in keys) + "</div>")
+
+
+def join(names: list[str]) -> str:
+    """'Arath', 'Arath and Carl', 'Arath, Carl and Sal'."""
+    return " and ".join([", ".join(names[:-1]), names[-1]] if len(names) > 1 else names)
+
+
+def corners(items: list[tuple[str, str]]) -> str:
+    """The key of a chart in four corners [(colour, what it means)]: in even columns (four, two or one across, as the words allow), so two such
+    charts side by side start on the same line. The corner closest to the page's own colour gets an outline, or its square can't be seen."""
+    c = pal(); wide = max(len(t) for _, t in items) * 6.7 + 20; line = f"1px solid {c['rule2']}"
+    dim = min(items, key=lambda q: sum(abs(int(q[0][i:i + 2], 16) - int(c["bg"][i:i + 2], 16)) for i in (1, 3, 5)))[0]
+    return (f"<div style='display:grid; grid-template-columns:repeat(auto-fit, minmax(min({wide:.0f}px, 100%), 1fr)); gap:6px 14px; margin-top:10px; font-size:12px; color:{c['muted']}'>"
+            + "".join(f"<span style='display:flex; align-items:center; gap:6px'>{swatch(sw, border=line if sw == dim else '')}{escape(t)}</span>" for sw, t in items) + "</div>")
 
 
 def ramp_legend(label_text: str = "Lowest → highest", faded: str = "") -> list[tuple[str, str]]:

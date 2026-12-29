@@ -351,7 +351,7 @@ TEAM_CSS = f"""<style>
 .pv-card .pv-s {{ font-size:12px; }}
 .st-key-pv_pick_A .pv-card.on {{ background:{A_COL}; border-color:{A_COL}; color:{ui.on(A_COL)}; }}
 .st-key-pv_pick_B .pv-card.on {{ background:{B_COL}; border-color:{B_COL}; color:{ui.on(B_COL)}; }}
-.pv-card.off {{ opacity:0.45; }}
+.pv-card.off {{ opacity:0.6; }}
 [class*="st-key-pvc_"]:hover .pv-card:not(.on):not(.off) {{ border-color:{ui.INK}; }}
 [class*="st-key-pvc_"]:hover .cb-tip {{ display:block; }}
 [class*="st-key-pvc_"]:has(button:focus-visible) {{ outline:2px solid {ui.BLUE}; outline-offset:2px; }}
@@ -458,10 +458,11 @@ def show_preview():
                         st.button(q, key=f"pv_{side}_{q}", disabled=taken, on_click=toggle, args=(side, q))
     with c2, st.container(key="pv_mid", gap="small"):
         if ready:
-            verdict = "Even matchup" if abs(pa - 50) <= 5 else f"Leans Team {'A' if pa > 50 else 'B'}"
+            uneven = len(TA) != len(TB)             # 4 against 2: ratings compare the average player, so this isn't who'd win
+            verdict = f"{len(TA)} vs {len(TB)}, uneven teams" if uneven else "Even matchup" if abs(pa - 50) <= 5 else f"Leans Team {'A' if pa > 50 else 'B'}"
             met = ("First meeting" if not len(vs) else f"Level at {vs_w}–{vs_l} in maps" if vs_w == vs_l else
                    f"Team {'A' if vs_w > vs_l else 'B'} leads {max(vs_w, vs_l)}–{min(vs_w, vs_l)} in maps")
-            ui.html(f"<div class='pv-mid'><div style='margin-top:14px; font-size:12px; font-weight:600; letter-spacing:1.6px; text-transform:uppercase; color:{ui.MUTED}'>Win Chance</div>"
+            ui.html(f"<div class='pv-mid'><div style='margin-top:14px; font-size:12px; font-weight:600; letter-spacing:1.6px; text-transform:uppercase; color:{ui.MUTED}'>{'Player for Player' if uneven else 'Win Chance'}</div>"
                     f"<div style='display:flex; justify-content:center; align-items:center; gap:12px; margin-top:8px; font-weight:300; font-size:42px; line-height:1'><span style='color:{A_COL}'>{pa}</span>"
                     f"<span style='flex:none; width:14px; height:1px; background:{ui.MUTED}'></span><span>{pb}</span></div>"
                     f"<div><div class='pv-says' style='margin-top:10px; font-size:15px; font-weight:600'>{verdict}</div><div class='pv-says' style='margin-top:3px; font-size:13px; color:{ui.MUTED}'>{met}</div></div></div>")
@@ -472,12 +473,13 @@ def show_preview():
         return
     rt = lambda x: f"{x} {R[x]}"  # noqa: E731
     bo5 = round(pf.series_chance(p) * 100)
-    ta = ui.tip(f"Team A · {pa}% to win a map", f"{bo5}% to win a best of 5", " · ".join(rt(x) for x in TA), f"Average rating {round(avg(TA))}", align="l", below=True)
-    tb = ui.tip(f"Team B · {pb}% to win a map", f"{100 - bo5}% to win a best of 5", " · ".join(rt(x) for x in TB), f"Average rating {round(avg(TB))}", align="r", below=True)
+    odds = lambda s, a, b: (f"Team {s} · {a}%, player for player", "The average player on each side, not the numbers") if len(TA) != len(TB) else (f"Team {s} · {a}% to win a map", f"{b}% to win a best of 5")  # noqa: E731
+    ta = ui.tip(*odds("A", pa, bo5), " · ".join(rt(x) for x in TA), f"Average rating {round(avg(TA))}", align="l", below=True)
+    tb = ui.tip(*odds("B", pb, 100 - bo5), " · ".join(rt(x) for x in TB), f"Average rating {round(avg(TB))}", align="r", below=True)
     ui.html(f"<div style='display:flex; height:22px; margin-top:10px'>"
             f"<div class='cb-tap cb-bal' tabindex='0' style='--from:50%; flex:0 0 {pa}%; background:{A_COL}; color:{ui.on(A_COL)}; font-size:12px; font-weight:600; display:flex; align-items:center; padding:0 8px'>{pa}%{ta}</div>"
             f"<div {ui.TAP} style='flex:{pb} 1 0; background:{B_COL}; color:{ui.on(B_COL)}; font-size:12px; font-weight:600; display:flex; align-items:center; justify-content:flex-end; padding:0 8px'>{pb}%{tb}</div></div>"
-            + (ui.note("Teams are different sizes, so the meter is only a rough guide.", 8, 12) if len(TA) != len(TB) else ""))
+            + (ui.note("This compares the average player on each side. With more players, the bigger team would win more than it says.", 8, 12) if len(TA) != len(TB) else ""))
 
     # ---------------- every map's edge, from how these players have done on it (the same sum as the Map Outlook)
     modes = [k for k in ["HP", "SND", "OVL", "HJ"] if k in set(pm["mode"])]
@@ -523,6 +525,8 @@ def show_preview():
         if not ok:
             return "Solo" if not ps else "Never teamed"
         a, b, w, n = max(ok, key=lambda q: (q[2] / q[3], q[3]))
+        if not w and len(ps) > 1:
+            return "None stands out"
         return f"{a} + {b} <span style='white-space:nowrap; color:{ui.MUTED}'>{round(w / n * 100)}%</span>"
 
     def side_of(tm):
@@ -560,7 +564,7 @@ def show_preview():
                 tds += (f"<td {ui.TAP} style='text-align:center; padding:8px 4px; background:{bg}; color:{fg}'><span style='display:block; font-size:14px; "
                         f"font-weight:600'>{round(fr * 100)}%</span><span style='display:block; font-size:11px'>{n} maps</span>{tp}</td>")
             else:
-                tds += f"<td style='text-align:center; padding:8px 4px; background:{ui.TRACK}; color:{ui.MUTED}; font-size:12px'>Never opposed</td>"
+                tds += f"<td style='text-align:center; padding:8px 4px; background:{ui.TRACK}; color:{ui.MUTED}; font-size:12px'>{'<span class=cb-ondk>Never opposed</span><span class=cb-onph>—</span>' if len(TB) > 3 else 'Never opposed'}</td>"
         trs += f"<tr><td style='padding:8px 6px 8px 0; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis'>{a}</td>{tds}</tr>"
     with st.container(key="pv_two"):
         c1, c2 = st.columns(2, gap="large")
@@ -572,7 +576,7 @@ def show_preview():
             f"<table style='width:100%; table-layout:fixed; border-collapse:separate; border-spacing:3px; font-size:14px'>"
             f"<colgroup><col style='width:64px'>{'<col>' * len(TB)}</colgroup>"
             f"<thead><tr><th></th>{th}</tr></thead><tbody>{trs}</tbody></table></div>"
-            + ui.note(f"{'Lighter' if ui.is_dark() else 'Darker'}: the Team A player wins more. Faded: under 5 maps.", 6, 12))
+            + ui.note(f"{'Lighter' if ui.is_dark() else 'Darker'}: the Team A player wins more. Faded: under 5 maps." + (" <span class='cb-onph' style='display:inline'>A dash: never opposed.</span>" if len(TB) > 3 else ""), 6, 12))
 
     with st.container(key="pv_fold"):
         x1, x2 = st.columns(2, gap="large")
@@ -641,7 +645,7 @@ def maps_view(TA, TB, modes, cfg):
     with right:
         mp = st.selectbox(f"{MSHORT[mo]} Map", opts, key=f"pv_map_{mo}", format_func=lambda m: m + (" (retired)" if m in retired else ""))
     stats = pj.stats_for(mo)
-    lab = {"kills": "Kills", "damage": "Damage", "hill_time": "Hill time", "first_bloods": "First Bloods", "overloads": "Overloads", "hj_plants": "Plants"}
+    lab = {"kills": "Kills", "damage": "Damage", "hill_time": "Hill Time", "first_bloods": "First Bloods", "overloads": "Overloads", "hj_plants": "Plants"}
     fe = {"kills": lambda v: f"{v:.1f}", "damage": ui.n0, "hill_time": ui.mmss, "first_bloods": lambda v: f"{v:.1f}", "overloads": lambda v: f"{v:.1f}", "hj_plants": lambda v: f"{v:.1f}"}
     fr = {"hill_time": ui.mmss, "damage": ui.n0}
     size = min(4, max(len(TA), len(TB), 3))

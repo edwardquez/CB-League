@@ -619,7 +619,7 @@ def last_alive(m: dict, r: dict) -> list[dict]:
 
 
 def snd(ms: list[dict]) -> dict:
-    """Per player: rounds, survived, clutch_tries, clutch_wins, kill_time (avg seconds into the round), plants.
+    """Per player: rounds, survived, clutch_tries, alive_wins (of those tries), clutch_n and clutch_wins (against two or more), kill_time (avg seconds into the round), plants.
     Per map: rounds with first blood and conversion; plants by site and how those rounds ended."""
     P = defaultdict(lambda: defaultdict(float))
     fb_rounds = fb_won = 0
@@ -649,7 +649,8 @@ def snd(ms: list[dict]) -> dict:
             # clutches: a last player standing, and how many enemies were still alive at that moment
             sits = [{**s, "won": s["team"] == r["winner"]} for s in last_alive(m, r) if s["player"] not in gone]
             for s in sits:
-                P[s["player"]]["clutch_tries"] += 1
+                P[s["player"]]["clutch_tries"] += 1; P[s["player"]]["alive_wins"] += s["won"]        # (every round they were the last one up, a 1v1 too)
+                P[s["player"]]["clutch_n"] += s["vs"] >= 2                      # the chances at a clutch among them
                 P[s["player"]]["clutch_wins"] += s["won"] and s["vs"] >= 2      # a clutch: won against two or more
             pl = next((b for b in m["banners"] if b["event"].startswith("Bomb Planted") and r["end0"] < b["t"] <= r["t1"] + 0.5), None)
             site = pl["event"][-1] if pl else None

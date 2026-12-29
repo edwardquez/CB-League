@@ -436,7 +436,7 @@ def html(a: dict, mode: str | None = None, w: tuple = (620, 361), fs: tuple = (1
             ww = max(lo, 200) if lo else 220
             ph = 1 if ww < 440 and w[0] > 440 else 0                 # a wide map only gets this narrow on a phone
             f_ = fs[ph]
-            extra = [(x, y, max(9, f_) + 2, max(9, f_) + 2) for x, y, *_ in dots] + busy[ph] + (busy[0] if ph and lo >= 350 else [])      # (a small laptop shows the computer's labels on a map this narrow)
+            extra = [(x, y, max(9, f_) + 2, max(9, f_) + 2) for x, y, *_ in dots] + busy[ph] + (busy[0] if ph and lo >= 350 else busy[1] if not ph and lo < 560 else [])      # (a small laptop shows the computer's labels on a map this narrow, or the phone's on one this wide)
             for q in layout(art_, ww, f_, pins=[p for _, p, *_ in P], busy=extra, skip=said, bubbles={i: d * f_ for i, d in dia.items()}, box=box, nudge=nudge,
                             under={i for i, (_, _, x, y) in enumerate(spots) if any(math.hypot(x - c[0], y - c[1]) < 16 for c in chips)}):
                 seen.setdefault((q["i"], round(q["off"] / f_, 2), round(q["dx"] / f_, 2), round(q["s"], 2)), [q, []])[1].append(j)

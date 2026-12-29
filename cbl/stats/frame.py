@@ -77,7 +77,7 @@ def player_frame(pms: list[dict], m: pd.DataFrame) -> pd.DataFrame:
 
 def pressure_flags(s: pd.DataFrame, m: pd.DataFrame) -> dict:
     """A map is a pressure map when either team could clinch the series on it,
-    or it was close (Hardpoint by 25 or fewer, SnD 6-5, Overload by 1)."""
+    or it was close (Hardpoint by 25 or fewer, SnD 6-5, Overload by 1, Hijack by one dunk: 30 or fewer)."""
     out = {}
     for sid, grp in m.groupby("series_id"):
         row = s[s._id == sid]
@@ -88,7 +88,7 @@ def pressure_flags(s: pd.DataFrame, m: pd.DataFrame) -> dict:
         for _, r in grp.sort_values("map_no").iterrows():
             mg = abs(r.score_a - r.score_b)
             close = (r["mode"] == "HP" and mg <= 25) or (r["mode"] == "SND" and {r.score_a, r.score_b} == {6, 5}) \
-                or (r["mode"] == "OVL" and mg == 1)
+                or (r["mode"] == "OVL" and mg == 1) or (r["mode"] == "HJ" and mg <= 30)
             out[r["_id"]] = bool((wa == need - 1 or wb == need - 1) or close)
             wa += r.winner == "A"; wb += r.winner == "B"
     return out

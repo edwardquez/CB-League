@@ -629,27 +629,28 @@ def player_lines(cols: list, rows: list, key: str, tm: dict | None = None, lows=
         xs = [((hi - v) if less else (v - lo)) / span if hi > lo else .5 for _, v in have]
         big, small = _swarm(xs, 372, 27, 18), _swarm(xs, 316, 25, 17)
         place = {} if c in plain else {i: 1 + sum(v < w if less else v > w for _, v in have) for i, w in have}
+        same_ = Counter(place.values()); at_ = {i: f"{'T' if same_[k] > 1 else '#'}{k} of {len(have)}" for i, k in place.items()}          # (T1: two or more share it)
         if len(have) > 1 and hi > lo:
             for i, k in place.items():
-                ranks[i].append((k, len(have), name))
+                ranks[i].append((k, len(have), name, same_[k] > 1))
         mean = sum(v for _, v in have) / max(len(have), 1)
         avg = ((hi - mean) if less else (mean - lo)) / span if have and hi > lo else None
         dots = ""
         for (i, _), x, q, z in zip(have, xs, big, small):
             p, n, V = rows[i]; at[(j, i)] = (x, q, z)
             dots += (f"<label class='gf-d p{i}{' few' if n < SMALL and not many_ else ''} cb-tap' style='--f:{x:.4f}; --x:{q[0]}px; --y:{q[1]}px; --xp:{z[0]}px; --yp:{z[1]}px{f'; --t:{team_col()[tm[p]]}' if p in tm else ''}'>"
-                     f"<input type='radio' name='{key}' value='{i}' tabindex='-1'><span data-sc>{p[:2].upper()}</span>{ui.tip(p, f'{name}: {V[c][1]}' + (f' · #{place[i]} of {len(have)}' if i in place else ''))}</label>")
-        nums = "".join(f"<span class='gf-v p{i}'><b data-sc>{r[2][c][1] if c in r[2] else '—'}</b><i>{f'#{place[i]} of {len(have)}' if i in place else ''}</i></span>" for i, r in enumerate(rows))
+                     f"<input type='radio' name='{key}' value='{i}' tabindex='-1'><span data-sc>{p[:2].upper()}</span>{ui.tip(p, f'{name}: {V[c][1]}' + (f' · {at_[i]}' if i in place else ''))}</label>")
+        nums = "".join(f"<span class='gf-v p{i}'><b data-sc>{r[2][c][1] if c in r[2] else '—'}</b><i>{at_.get(i, '')}</i></span>" for i, r in enumerate(rows))
         lanes += (f"<div class='gf-r'><div class='gf-n'><b>{name}</b><span>{sub_}</span></div><div class='gf-l'><u></u>" + (f"<s style='--f:{avg:.4f}'>{'<em>Avg</em>' if not j else ''}</s>" if avg is not None else "") + f"{dots}</div><div class='gf-vs'>{nums}</div></div>")
     say = ""
     for i, (p, n, _) in enumerate(rows):
-        R = ranks[i]; led = [s for k, _, s in R if k == 1]; few_ = n < SMALL and not many_
+        R = ranks[i]; led = [q[2] for q in R if q[0] == 1]; tied_ = sum(q[3] for q in R if q[0] == 1); few_ = n < SMALL and not many_
         if not R:
             continue
         if led:
-            t = f"<b>{p}</b> leads <b>{len(led)} of the {len(R)}</b>" + (f": {' and '.join(led)}" if len(led) < 3 and len(R) > len(led) else "")
+            t = f"<b>{p}</b> {'leads' if not tied_ else 'shares the lead in' if tied_ == len(led) else 'leads or shares'} <b>{len(led)} of the {len(R)}</b>" + (f": {' and '.join(led)}" if len(led) < 3 and len(R) > len(led) else "")
         else:
-            k, m, s = min(R, key=lambda r: r[0]); same = [q[2] for q in R if q[0] == k]
+            k, m, s, _ = min(R, key=lambda r: r[0]); same = [q[2] for q in R if q[0] == k]
             t = f"<b>{p}</b> is best at <b>{' and '.join(same[:2])}</b>, #{k} of {m}" if len(same) < 3 else f"<b>{p}</b> is <b>#{k} of {m}</b> in {'all' if len(same) == len(R) else f'{len(same)} of the'} {len(R)}"
         say += f"<div class='gf-say p{i}'>{read([t + (f', from only {n} map' + ('s' if n != 1 else '') if few_ else '') + '.']).replace(' cb-rise', '')}</div>"
     svg = ""
@@ -1675,7 +1676,7 @@ def overlay(here, mp, key, names_=None, title: str = "Heatmaps", top: int = 56, 
                      "Blue: more kills than deaths", "Orange: more deaths than kills", "Bigger: more of both"),
             "kd": ((f"{pl_}: where they got their kills from (blue dot) and where they died (orange ×){when}.",) if pl_ else
                    (f"{'Every kill and death at once' if whose == 'Everyone' else whose}: where kills were made from (dot) and where players died (×){when}.",)),
-            "pres": (f"Every spot {'they were' if pl_ or team else 'players were'} seen{when}, once a second while alive: the stronger the colour, the more time there.",),
+            "pres": (f"Every spot {'they were' if pl_ or team else 'players were'} seen{when}, once a second while alive: the stronger the color, the more time there.",),
             "routes": {"SND": ("Every round's start: from the spawn (open circle) to where they were 25 seconds after the round went live (dot), or where they died (×).",
                                "Each route has its own shade, so they tell apart."),
                        "HJ": ("Every Spike carry, from the pick-up (open circle) to where it ended: a dot when it scored or was dropped, an × when the carrier died.",),
@@ -1688,9 +1689,9 @@ def overlay(here, mp, key, names_=None, title: str = "Heatmaps", top: int = 56, 
             "zones": (("Where they win and lose fights: each bubble is a zone of the map, bigger where more fights happened.",
                        "Blue: they won most fights there (counted from where they stood). Orange: they lost most (where they died).")
                       if pl_ else
-                      (f"Where {names_[team] if team else 'Team A'} win and lose fights{when}: each bubble is a zone of the map, bigger where more fights happened."
-                       if (team or len(here) == 1) else "",
-                       "Blue: won most fights there. Orange: lost most. In between: about even."))}[view]
+                      (f"Where {(names_ or {}).get(team or 'A', 'Team A')} win and lose fights{when}: each bubble is a zone of the map, bigger where more fights happened.",
+                       "Blue: won most fights there. Orange: lost most. In between: about even.") if (team or len(here) == 1) else
+                      ("Pick a player to see where they win and lose fights: with everyone, each game's teams are different.",))}[view]
     ui.html(intro(*what) + "<div style='height:6px'></div>")
     ks = [e for m in shown for e in m["kills"]]
     if side:                                       # one side of SnD: what that side's players did
@@ -1782,8 +1783,7 @@ def overlay(here, mp, key, names_=None, title: str = "Heatmaps", top: int = 56, 
     else:
         by_team = pl_ is None
         if by_team and not team and len(here) > 1:
-            ui.html(ui.note("Pick a player to see where they win and lose fights (with everyone, each game's teams are different).", 4, 13))
-            won, lost = [], []
+            won, lost = [], []                          # (nothing to draw until a player is picked: the line over the map says so)
         else:
             me = team or (None if pl_ else "A")
             won = [(*e["kat"][:2], e["k"]) for e in ks if e.get("kat") and ((pl_ and e["k"] == pl_) or (not pl_ and e["kt"] == me))]
@@ -1794,7 +1794,7 @@ def overlay(here, mp, key, names_=None, title: str = "Heatmaps", top: int = 56, 
         who_ = pl_ or (nm.get(team) if team else nm.get("A", "Team A"))
         key_items = [(ui.swatch(HEAT["B"], 12, 12, round_=True), f"{who_}: won most fights there ({len(won)} won in all)"),
                      (ui.swatch(M.even, 12, 12, round_=True), "About even"),
-                     (ui.swatch(HEAT["A"], 12, 12, round_=True), f"Lost most ({len(lost)} lost in all)"), ("", "Bigger: more fights in that zone.")]
+                     (ui.swatch(HEAT["A"], 12, 12, round_=True), f"Lost most ({len(lost)} lost in all)"), ("", "Bigger: more fights in that zone.")] if won or lost else []
     plot(fig)
     ui.html(map_foot(key_items))
 
@@ -1848,7 +1848,7 @@ def h2h_grid(PL, H, tm: dict, O=None, vs=None, team=None, OL=None, CL=None):
                         " · ".join(extra), "Small sample: under 5 kills" if small else "", align=al, below=ri == 0)
             tds += (f"<td class='cb-tap cb-cellin' tabindex='0' style='animation-delay:{.1 + (ri + ci) * .035:.2f}s; text-align:center; padding:9px 2px; "
                     f"background:{bg}; color:{fg_}; white-space:nowrap; line-height:1.1'><span class='cbn' style='display:block; font-size:16px; font-weight:600'>{ab}</span>"
-                    f"<span class='cbn' style='display:block; font-size:9.5px; opacity:.6; margin-top:1px'>of {ab + ba}</span>{tp}</td>")
+                    f"<span class='cbn' style='display:block; font-size:10px; opacity:.8; margin-top:1px'>of {ab + ba}</span>{tp}</td>")
         trs += (f"<tr><th style='text-align:left; padding:6px 10px 6px 0; font-size:14px; font-weight:600; white-space:nowrap'>"
                 f"<span style='display:inline-flex; align-items:center'>{pname(a, tm)}</span></th>{tds}</tr>")
     lab = f"font-size:11px; font-weight:600; letter-spacing:1px; text-transform:uppercase; color:{ui.MUTED}"
@@ -2089,7 +2089,8 @@ def watch(url: str, moments: dict, team_names: dict, key: str, title: str = "Wat
         dark_ = bool(ui.is_dark())
     except Exception:
         dark_ = False
-    html = html.replace("__TEX__", f"url('/{ui._tex(('shade' if dark_ else 'dawn') + '-desk.webp')}') center / cover no-repeat")
+    css_, air_ = ui.ground("#gnd", dark_)
+    html = html.replace("__GROUND__", css_).replace("__AIR__", air_)
     # a phone without full screen of its own (iPhone): the panel's frame grows over the whole page instead (solo() in the page)
     st.html("<style>iframe[data-cbv-solo] { position: fixed !important; inset: 0 !important; margin: 0 !important; width: 100vw !important; height: 100dvh !important;"
             " max-width: none !important; max-height: none !important; z-index: 2147483000 !important; }"
@@ -2120,7 +2121,10 @@ body{padding:0 2px 6px 0}
 .ctl{display:flex;flex-wrap:wrap;align-items:center;gap:6px 6px;margin-top:8px}
 .ctl .b{padding:6px 11px;font-size:13px} .ctl .tm{margin-left:auto;font-variant-numeric:tabular-nums;color:var(--muted);font-size:13px}
 .seek{width:100%;margin:10px 0 0;accent-color:var(--ink);height:18px;cursor:pointer;display:block}
-#vwrap.fs{background:var(--bg) __TEX__;display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:minmax(0,1fr) auto auto;
+/* full screen: the page's own ground behind it all (ui.ground) */
+__GROUND__
+#vwrap:not(.fs):not(.ph) #gnd,#vwrap.ph .cb-shim{display:none}
+#vwrap.fs{background:var(--bg);isolation:isolate;display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:minmax(0,1fr) auto auto;
   column-gap:16px;padding:12px 22px 6px;color:var(--ink);overflow:hidden}
 #vwrap.fs .vid{grid-column:1;grid-row:1;aspect-ratio:auto;min-height:0;background:transparent;container-type:size}
 /* a screen wider than the video would get black bars from YouTube: size the player to the video's own 16:9, centred */
@@ -2184,7 +2188,7 @@ __CTL__
    column at the right covers little or none of it. Held upright, the panel itself is turned, so it works with the phone's
    own rotation switched off too. place() in the page works out the sizes. What sits on the video is always light on dark */
 html.phfs{background:var(--bg)} html.phfs body{padding:0;background:var(--bg)} html.phfs body > :not(#vwrap){display:none !important}
-#vwrap.ph{position:fixed;left:0;top:0;width:100vw;height:100vh;background:var(--bg) __TEX__;overflow:hidden;color:var(--ink);cursor:pointer}
+#vwrap.ph{position:fixed;left:0;top:0;width:100vw;height:100vh;background:var(--bg);isolation:isolate;overflow:hidden;color:var(--ink);cursor:pointer}
 @media (orientation:portrait){ #vwrap.ph{left:100vw;width:100vh;height:100vw;transform-origin:0 0;transform:rotate(90deg)}
   #vwrap.ph .list,#vwrap.ph .dd-m{touch-action:none} }
 #vwrap.ph .ctl,#vwrap.ph .story,#vwrap.ph .seek{color:var(--ink);--ink:#F3F5F6;--bg:#0B1118;--panel:#141C25;--muted:rgba(243,245,246,.74);--rule:rgba(255,255,255,.14);
@@ -2218,7 +2222,7 @@ html.phfs{background:var(--bg)} html.phfs body{padding:0;background:var(--bg)} h
 .jump.show{opacity:1}
 @media (pointer:coarse){ .ctl .b{min-height:38px} .seg .tab{min-height:38px} }
 </style></head><body>
-<div id="vwrap"><div class="vid" id="vid"><div id="player"></div><div class="veil" id="veil"><span class="vp"></span><span class="vt" id="veilt">Play</span></div><div class="shield" id="shield" title="Play or Pause"></div><div class="jump" id="jump"></div></div><div class="ctl"><button class="b" id="bplay">Play</button><button class="b" id="bback">− 10s</button><button class="b" id="bfwd">+ 10s</button><button class="b" id="bmute">Mute</button><button class="b" id="bfull">Full Screen</button><button class="b fsonly" id="bside">Hide Moments</button><span class="tm"><span id="tm">0:00</span><span class="sc" id="tsc" style="display:none"></span></span></div><input class="seek" id="seek" type="range" min="0" max="1000" value="0" step="1" aria-label="Video time"><div class="story" id="story" style="display:none"></div></div><div class="now-line" id="nowl"></div><div class="note" id="note"></div>
+<div id="vwrap"><div id="gnd">__AIR__</div><div class="vid" id="vid"><div id="player"></div><div class="veil" id="veil"><span class="vp"></span><span class="vt" id="veilt">Play</span></div><div class="shield" id="shield" title="Play or Pause"></div><div class="jump" id="jump"></div></div><div class="ctl"><button class="b" id="bplay">Play</button><button class="b" id="bback">− 10s</button><button class="b" id="bfwd">+ 10s</button><button class="b" id="bmute">Mute</button><button class="b" id="bfull">Full Screen</button><button class="b fsonly" id="bside">Hide Moments</button><span class="tm"><span id="tm">0:00</span><span class="sc" id="tsc" style="display:none"></span></span></div><input class="seek" id="seek" type="range" min="0" max="1000" value="0" step="1" aria-label="Video time"><div class="story" id="story" style="display:none"></div></div><div class="now-line" id="nowl"></div><div class="note" id="note"></div>
 <div class="side" id="side"><div class="bar"><div class="seg" id="tabs"></div><select id="who" hidden></select><div class="dd" id="whodd" style="display:none"><button class="dd-b" id="whob" type="button" aria-haspopup="listbox"><span id="whol">Every Kill</span><i>▾</i></button><div class="dd-m" id="whom" role="listbox"></div></div></div><div class="list" id="list"></div></div>
 <script>
 const D = __DATA__;
@@ -2295,6 +2299,12 @@ $('shield').onclick = ev => mode === 'ph' ? tapped(ev) : toggle(); $('bplay').on
 $('bback').onclick = () => { if (ready) player.seekTo(Math.max(0, player.getCurrentTime() - 10), true); };
 $('bfwd').onclick = () => { if (ready) player.seekTo(player.getCurrentTime() + 10, true); };
 $('bmute').onclick = () => { if (!ready) return; if (player.isMuted()) { player.unMute(); $('bmute').textContent = 'Mute'; } else { player.mute(); $('bmute').textContent = 'Unmute'; } };
+// No captions, whatever somebody's own YouTube setting is. YouTube can bring them in a while after the video starts, and tells (onApiChange):
+// they're taken out again each time, but not over and over
+let capAt = 0, capN = 0;
+function noCaps(){ if (!ready || capN >= 20 || Date.now() - capAt < 300) return; capAt = Date.now(); capN++;
+  try { const t = player.getOption('captions', 'track'); if (t && t.languageCode) player.setOption('captions', 'track', {}); } catch (e) {}
+  try { player.unloadModule('captions'); } catch (e) {} }
 const vidEl = $('vwrap');
 // Full screen comes in two shapes. On a computer or a tablet the panel itself goes full screen, with the moments in a
 // column down the right ('fs'). On a phone the video fills the screen on its side with the controls over it ('ph'): by
@@ -2486,7 +2496,8 @@ window.onYouTubeIframeAPIReady = function(){
   // video keeps YouTube's title and control bars from popping up on hover or on every jump
   player = new YT.Player('player', {videoId: D.vid, playerVars: {rel:0, playsinline:1, modestbranding:1, controls:0, disablekb:1, iv_load_policy:3, fs:0},
     events: {onReady: () => { ready = true; if (pending !== null) { player.seekTo(pending, true); player.playVideo(); } },
-             onStateChange: e => { document.getElementById('bplay').textContent = e.data === 1 ? 'Pause' : 'Play'; veil(e.data); awake(); },
+             onStateChange: e => { document.getElementById('bplay').textContent = e.data === 1 ? 'Pause' : 'Play'; veil(e.data); awake(); if (e.data === 1) { capN = 0; [400, 1500, 4000].forEach(w => setTimeout(noCaps, w)); } },
+             onApiChange: () => setTimeout(() => { try { if ((player.getOptions() || []).includes('captions')) noCaps(); } catch (e) {} }, 320),
              onError: e => { document.getElementById('note').textContent = 'YouTube Couldn\'t Play This Video Here (Error ' + e.data + '). Check It Is Unlisted or Public and That Embedding Is Allowed.'; fit(); }}});
 };
 const s = document.createElement('script'); s.src = 'https://www.youtube.com/iframe_api'; document.head.appendChild(s);

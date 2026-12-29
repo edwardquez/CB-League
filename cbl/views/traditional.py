@@ -47,8 +47,8 @@ def head(t, label=None):
         ui.html(f"<div role='heading' class='cb-h2' style='font-weight:300; font-size:30px; line-height:1.2'>{t}</div>")
     if label:
         with cols[1]:
-            ui.html(f"<div style='text-align:right; font-size:14px; color:{ui.SLATE}'>{label}</div>")
-    return cols[-1]
+            ui.html(f"<div class='cb-by cb-byr' style='text-align:right; font-size:14px; color:{ui.SLATE}'>{label}</div>")
+    return cols[-1] if label else cols[-1].container(horizontal=True, horizontal_alignment="right", key="cb_right_" + "".join(ch for ch in t if ch.isalnum()))          # (buttons end where the line under the title does)
 
 
 def pctile(s: pd.Series, low=False):
@@ -101,24 +101,25 @@ def quad(df, x, y, n, xl, yl, fx, fy, best, labels, fixed=None, height=380):
     fig = go.Figure()
     for k, (a, b, c, dd) in rect.items():
         fig.add_shape(type="rect", x0=a, x1=b, y0=c, y1=dd, fillcolor=col[k], line_width=0, layer="below")
-    fig.add_shape(type="line", x0=mx, x1=mx, y0=y0, y1=y1, line=dict(color=ui.INK, width=1, dash="dash"))
-    fig.add_shape(type="line", x0=x0, x1=x1, y0=my, y1=my, line=dict(color=ui.INK, width=1, dash="dash"))
+    fig.add_shape(type="line", x0=mx, x1=mx, y0=y0, y1=y1, line=dict(color=ui.INK, width=1, dash="dash"), layer="below")          # (under the dots, or it runs through their initials)
+    fig.add_shape(type="line", x0=x0, x1=x1, y0=my, y1=my, line=dict(color=ui.INK, width=1, dash="dash"), layer="below")
     nn = d[n]; sz = 24 + (nn - nn.min()) / max(nn.max() - nn.min(), 1) * 12
     fig.add_scatter(x=xs, y=ys, mode="markers+text", text=[INI[p] for p in d.index], textfont=dict(color=ui.BG, size=10),
                     marker=dict(size=sz, color=ui.INK, line=dict(color=ui.BG, width=1.5)),
-                    hovertext=[f"<b>{p} · {int(d.loc[p, n])} maps</b><br>{xl}: {fx(d.loc[p, x])}<br>{yl}: {fy(d.loc[p, y])}" for p in d.index],
+                    hovertext=[f"<b>{p} · {ui.one(f'{int(d.loc[p, n])} maps')}</b><br>{xl}: {fx(d.loc[p, x])}<br>{yl}: {fy(d.loc[p, y])}" for p in d.index],
                     hoverinfo="text")
     ui.plotly_layout(fig, height=height)
     fig.update_xaxes(range=[x0, x1], title=dict(text=xl, font=dict(size=12, color=ui.MUTED)), showgrid=False, showticklabels=False, ticks="")
     fig.update_yaxes(range=[y0, y1], title=dict(text=yl, font=dict(size=12, color=ui.MUTED)), showgrid=False, showticklabels=False, ticks="")
-    key = ui.legend([(ui.swatch(col[k], 12, 12), labels[k]) for k in ["tl", "tr", "bl", "br"]])
+    key = ui.corners([(col[k], labels[k]) for k in ["tl", "tr", "bl", "br"]])
     return fig, key
 
 
 # ============================================================================ VALUE
 if tab == "value":
-    st_ = e.standings(); hp = e.standings("HP"); snd = e.standings("SND"); ovl = e.standings("OVL")
+    st_ = e.standings(); hp = e.standings("HP"); snd = e.standings("SND"); ovl = e.standings("OVL"); hj = e.standings("HJ")
     with head("Percentile Rankings", "Player"):
+        page.keep_to("vz_pp", P)
         pp = st.selectbox("Player", P, key="vz_pp", label_visibility="collapsed")
     ui.html(RULE)
     groups = {"Value": [("MAR", st_.mar, lambda v: ui.sg(v, 1)), ("MAR / Map", st_.mpm, lambda v: ui.sg(v, 2))],
@@ -132,6 +133,8 @@ if tab == "value":
         groups["Objective"].append(("First-blood margin / map", (snd.fb - snd.fd) / snd.n, lambda v: ui.sg(v, 2)))
     if "ovl" in ovl:
         groups["Objective"].append(("Overloads / Map", ovl.ovl / ovl.n, lambda v: f"{v:.2f}"))
+    if "hjp" in hj and hj.hjp.notna().any():
+        groups["Objective"].append(("Hijack plants / map", hj.hjp / hj.n, lambda v: f"{v:.2f}"))
     blocks = ""
     for g, rows in groups.items():
         if not rows:
@@ -166,6 +169,7 @@ if tab == "value":
         prev = order[order.index(tid) - 1]
     with head("Playstyle", "Compare With"):
         opts = ["AVG", "GHOST"] + [p for p in P if p != pp]
+        page.keep_to("vz_cmp", opts)
         cmp = st.selectbox("Compare With", opts, key="vz_cmp", label_visibility="collapsed",
                            format_func=lambda o: "League Average" if o == "AVG" else
                            (f"Last Season ({ts[prev]['short']})" if prev else "First Half of the Season") if o == "GHOST" else o)
@@ -182,9 +186,7 @@ if tab == "value":
     else:
         rA = sp.loc[pp]; rB = pd.Series(50, index=AX) if cmp == "AVG" else sp.loc[cmp]
         nameA, nameB = pp, "League Average" if cmp == "AVG" else cmp
-    SPOKEX = ["Kills, K/D and damage combined.", "Hill time (counts double) and overloads.", "First Bloods, plants, kills while carrying.",
-              "Carrier kills, untraded kills, staying alive.", "How much better on pressure maps than other maps.",
-              "Mostly avoiding bad nights (70%), plus good maps (30%)."]
+    SPOKEX = pf.SPOKE_HELP
     pt = lambda v, i: "score " + str(v) + " of 100" if i == 5 else "best in the league" if v >= 100 else "lowest in the league" if v <= 0 else f"better than {v}% of the league"  # noqa: E731
     th = [f"<b>{a}</b><br><span style='color:{ui.BLUE}'>{int(rA[a])}</span>" for a in AX]; th = th + [th[0]]
     fig = go.Figure()
@@ -235,6 +237,7 @@ if tab == "value":
                 f"<div style='font-weight:300; font-size:36px; line-height:1.1; margin-top:6px'>{arch[0]}</div>"
                 + ui.note(arch[1], 6, 14)
                 + f"<div style='margin-top:12px'>{''.join(chip(c) for c in ch[:4])}{more}{small}</div>"
+                + (ui.note("Badges: among players with at least half the season's maps.", 2, 12) if ch and set(P) - set(e.regulars) else "")
                 + f"<div style='margin-top:8px'>{lst}</div>"
                 + ui.legend([(ui.swatch(ui.BLUE, 14, 4), nameA), (ui.swatch(ui.STEEL if cmp == 'AVG' else ui.INK, 14, 2), nameB)]) + gnote)
 
@@ -302,7 +305,7 @@ elif tab == "slaying":
         both = w.index.intersection(l.index)
         gap = (w.kd - l.kd).loc[both].sort_values(ascending=False)
         hi = max(w.kd.max(), l.kd.max()) * 1.1
-        rows = [(p, l.kd[p], w.kd[p], f"+{gap[p]:.2f}" if gap[p] >= 0 else f"−{abs(gap[p]):.2f}", False,
+        rows = [(p, l.kd[p], w.kd[p], ui.sg(gap[p], 2), False,
                  ui.tip(p, f"In wins: {w.kd[p]:.2f} K/D ({int(w.n[p])} maps)", f"In losses: {l.kd[p]:.2f} K/D ({int(l.n[p])} maps)", align="l")) for p in gap.index]
         ui.html(h2("K/D in Wins vs Losses")
                 + "<div style='margin-top:12px'>" + dumbbell(rows, 0, hi, ["0", f"{hi / 2:.1f}", f"{hi:.1f}"], [(OPEN, "Losses"), (FILL, "Wins")]) + "</div>")
@@ -310,18 +313,20 @@ elif tab == "slaying":
     # consistency
     modes = [m for m in ["HP", "SND", "OVL", "HJ"] if m in set(pm["mode"])]
     with head("Consistency · Kills per Map"):
+        page.keep_to("vz_spm", modes)
         spm = st.segmented_control("Mode", modes, default=modes[0], format_func=MN.get, required=True, key="vz_spm", label_visibility="collapsed") or modes[0]
     ui.html(RULE)
     d = pm[pm["mode"] == spm]
     med = d.groupby("player").kills.median().sort_values(ascending=False)
     top = max(10, int(np.ceil(d.kills.max() / 10) * 10)) if len(d) else 10
     X = lambda v: f"{v / top * 100:.1f}%"  # noqa: E731
+    half = lambda v: f"{round(v * 2) / 2:g}"  # noqa: E731
     rows = ""
     for bi, p in enumerate(med.index):
         x = d[d.player == p].kills; dl = .15 + min(bi, 16) * .06
         q1, q2, q3 = x.quantile(.25), x.median(), x.quantile(.75)
         dots = "".join(f"<span class='cb-fadein' style='animation-delay:{dl + .35:.2f}s; position:absolute; top:9px; left:calc({X(v)} - 2px); width:4px; height:4px; border-radius:50%; background:{ui.SLATE}'></span>" for v in x)
-        tp = ui.tip(f"{p} · {MN[spm]} · {len(x)} maps", f"Typical night: {q1:g}–{q3:g} kills (median {q2:g})",
+        tp = ui.tip(f"{p} · {MN[spm]} · {len(x)} maps", f"Typical night: {half(q1)}–{half(q3)} kills (median {half(q2)})" if q1 != q3 else f"{half(q2)} kills",
                     f"Worst {x.min():.0f} · best {x.max():.0f} · average {x.mean():.1f}" + (" · small sample" if len(x) < 5 else ""), align="l")
         rows += (f"<div {ui.TAP} style='display:grid; grid-template-columns:74px minmax(0,1fr) 70px; align-items:center; gap:12px; min-height:34px'>"
                  f"<span style='font-size:14px'>{p}</span><div style='position:relative; height:22px'>"
@@ -341,13 +346,16 @@ elif tab == "slaying":
     fmodes = [m for m in modes if not fin.empty and m in set(fin["mode"])]
     if fmodes:
         with head("Finishing · Kills vs Damage"):
+            page.keep_to("vz_fmo", fmodes)
             fmo = st.segmented_control("Finishing Mode", fmodes, default=fmodes[0], format_func=MN.get, required=True, key="vz_fmo", label_visibility="collapsed") or fmodes[0]
         ui.html(RULE)
         c1, c2 = st.columns([1.1, 1], gap="large")
         fd = fin[fin["mode"] == fmo]
         fit = next((v for (t, m), v in fits.items() if m == fmo and (tid is None or t == tid)), None)
         with c1:
-            fpl = st.selectbox("Highlight", [p for p in P if p in set(fd.player)], key="vz_fpl")
+            fwho = [p for p in P if p in set(fd.player)]
+            page.keep_to("vz_fpl", fwho)
+            fpl = st.selectbox("Highlight", fwho, key="vz_fpl")
             sel = fd[fd.player == fpl]
             rate = f"about {round(1 / fit[0])} damage per kill in {MN[fmo]}" if fit else ""
             ui.html(f"<div style='font-size:12px; font-weight:600; letter-spacing:0.6px; text-transform:uppercase; color:{ui.MUTED}; margin-top:8px'>Map by Map</div>"
@@ -391,23 +399,26 @@ elif tab == "slaying":
         if len(bb) >= 4:
             rr = float(np.corrcoef(h1[bb], h2_[bb])[0, 1])
             word = "very steady" if rr >= 0.7 else "moderately steady" if rr >= 0.4 else "not very steady"
+            few = "Everyone is a small sample so far." if len(smalls) == len(P) else f"{ui.join(smalls)} {'is a small sample' if len(smalls) == 1 else 'are small samples'}." if smalls else ""
             ui.html(ui.note(f"Finishing is {word}: a player's first-half and second-half numbers line up {'strongly' if rr >= 0.7 else 'about halfway' if rr >= 0.4 else 'only loosely'} "
-                            f"({rr:.2f}), so read it as a tendency, not a fixed trait." + (f" {' and '.join(smalls)} {'is a small sample' if len(smalls) == 1 else 'are small samples'}." if smalls else ""), 14, 13))
+                            f"({rr:.2f}), so read it as a tendency, not a fixed trait. {few}", 14, 13))
 
     # fight profile
     fight = pf.fight(pm, P)
     has_len = sum(v["nlen"] for v in fight.values()) > 0
     nxt = next((t for t in sorted(ts, key=lambda t: ts[t].get("order", 0)) if ts[t].get("current")), None)
     tag = "" if has_len else ui.tagbox(f"Starts with {ts.get(nxt, {}).get('short', 'next season')}", ui.BLUE, ui.BLUE)
-    ui.html(h2("Fight Profile", right=tag) + ui.note("Fights per minute needs match length, recorded from " + ts.get(nxt, {}).get("name", "the next season") + " on.", 4, 13))
+    ui.html(h2("Fight Profile", right=tag) + (ui.note("Fights per minute needs match length, recorded from " + ts.get(nxt, {}).get("name", "the next season") + " on.", 4, 13) if has_len and tid is None else ""))
     c1, c2 = st.columns(2, gap="large")
     with c1:
         ui.html(f"<div style='font-size:12px; font-weight:600; letter-spacing:0.6px; text-transform:uppercase; color:{ui.MUTED}; margin-top:8px'>Fights vs Fight Win %</div>")
         fq = pd.DataFrame(fight).T
         fq = fq[fq.epm.notna()] if has_len else fq.iloc[0:0]
         if fq.empty:
-            ui.html(ui.empty_box(f"Appears with {ts.get(nxt, {}).get('name', 'next season')} data",
-                                 "Fights per minute needs match length, which wasn’t recorded for these games. This chart fills in after a few series with match lengths.", 12))
+            over = tid and not ts.get(tid, {}).get("current")          # a season that's done: nothing more is coming
+            ui.html(ui.empty_box(f"Starts with {ts.get(nxt, {}).get('name', 'next season')}" if over else "Nothing to chart yet",
+                                 f"This needs the length of each match, and {ts[tid].get('name', tid)}’s were never written down." if over
+                                 else "This needs the length of each match. It fills in after a few series that have them.", 12))
         else:
             fq = fq.astype({"epm": float, "fw": float, "nlen": int})
             r = quad(fq, "epm", "fw", "nlen", "Fights per minute", "Fight win %", lambda v: f"{v:.2f}", lambda v: f"{v:.1f}%", "tr",
@@ -452,13 +463,17 @@ elif tab == "objective":
         defs.append(("First Bloods vs First Deaths", "Search and Destroy · first bloods vs first deaths per map", snd.assign(x=snd.fb / snd.n, y=snd.fd / snd.n),
                      "First Bloods per map", "First deaths per map", lambda v: f"{v:.2f}", lambda v: f"{v:.2f}", "br",
                      {"tl": "Loses openings", "tr": "Aggressive, trades evenly", "bl": "Passive", "br": "Wins openings"}))
+    hj = e.standings("HJ")
+    if "hjp" in hj and hj.hjp.notna().any():
+        defs.append(("Plants vs K/D", "Hijack · objective vs slaying", hj.assign(x=hj.hjp / hj.n, y=hj.kd), "Plants per map", "K/D", lambda v: f"{v:.2f}",
+                     lambda v: f"{v:.2f}", "tr", {"tl": "Slayer, few plants", "tr": "Does both", "bl": "Neither", "br": "Lives on the Spike"}))
     ovl = e.standings("OVL")
     if "ovl" in ovl:
         defs.append(("Scoring vs Stopping", "Overload · overloads vs carrier kills per map", ovl.assign(x=ovl.ovl / ovl.n, y=ovl.ck / ovl.n),
                      "Overloads per map", "Carrier kills per map", lambda v: f"{v:.2f}", lambda v: f"{v:.2f}", "tr",
                      {"tl": "Stops carriers", "tr": "Does both", "bl": "Neither", "br": "Scores"}))
     if not defs:
-        ui.html(ui.empty_box("No objective modes yet", "These charts fill in once Hardpoint, SnD or Overload maps are played."))
+        ui.html(ui.empty_box("No objective modes yet", "These charts fill in once the first maps are played."))
     cols = st.columns(2, gap="large")
     for i, (t, sub, df, xl, yl, fx, fy, best, labs) in enumerate(defs):
         with cols[i % 2]:
@@ -518,15 +533,16 @@ elif tab == "form":
     lo, hi = (min(vals) - 0.05, max(vals) + 0.05) if vals else (-0.15, 0.45)
     snd_vod = [m for m in FK.season_maps(tid) if m["mode"] == "SND"]          # real SnD clutches, from the Film Room's recordings
     vc = F.snd(snd_vod)["players"] if snd_vod else {}
-    vline = lambda p: (f"SnD clutches on film: won {int(vc[p].get('clutch_wins', 0))} of {int(vc[p].get('clutch_tries', 0))} as last alive"  # noqa: E731
+    vline = lambda p: (f"SnD on film: won {int(vc[p].get('alive_wins', 0))} of {int(vc[p].get('clutch_tries', 0))} rounds as the last one alive"  # noqa: E731
                        if vc.get(p, {}).get("clutch_tries") else "")
     dr = [(p, c[4], c[0], ui.sg(c[0] - c[4], 2), c[0] - c[4] > 0.03,
            ui.tip(p + (" · small sample" if c[1] < 10 else ""), f"Pressure maps ({c[1]}): {ui.sg(c[0], 2)} MAR/map · {c[3]:.2f} K/D · {c[2]}% won",
                   f"Other maps ({c[5]}): {ui.sg(c[4], 2)} MAR/map · {c[7]:.2f} K/D · {c[6]}% won", vline(p), align="l")) for p, c in rows]
     npress = int(e.maps.press.sum())
+    close_ = ", ".join(t for m, t in (("HP", "Hardpoint by 25 or fewer"), ("SND", "SnD 6–5"), ("OVL", "Overload by 1"), ("HJ", "Hijack by 30 or fewer, one dunk")) if m in set(pm["mode"]))
     smalls = [p for p, c in rows if c[1] < 10]
     ui.html(h2("Who Steps Up") + ui.note("A pressure map is either a <b>deciding map</b> (one team can clinch the series) "
-                                         f"or a <b>close map</b> (Hardpoint by 25 or fewer, SnD 6–5, Overload by 1). {npress} of {len(e.maps)} maps were pressure maps.", 4, 13)
+                                         f"or a <b>close map</b> ({close_}). {npress} of {len(e.maps)} maps were pressure maps.", 4, 13)
             + "<div style='margin-top:12px'>" + dumbbell(dr, lo, hi, [ui.sg(lo, 2), ui.sg((lo + hi) / 2, 2), ui.sg(hi, 2)], [(OPEN, "Other maps"), (FILL, "Pressure maps")]) + "</div>"
             + ui.note("Right: pressure minus other maps." + (f" Small samples: {', '.join(smalls)}." if smalls else ""), 8, 12))
 

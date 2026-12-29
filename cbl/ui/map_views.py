@@ -119,9 +119,9 @@ def _rules(key: tuple, _every: list) -> dict:
     return F.spawn_rules(_every) | {"line": F.past_line(_every)}
 
 
-def what_moves(every: list[dict]) -> None:
+def what_moves(every: list[dict], hill: bool = True) -> None:
     """How near an enemy, or a teammate, has to be to a spawn area before it stops, or starts, getting used; and what pushing past
-    the hill does to the other team's spawn."""
+    the hill does to the other team's spawn (hill: not on a Hijack map, which has none)."""
     r = _rules(tuple(sorted((m["id"], len(m["kills"]), sum(len(v) for v in m["pos"].values())) for m in every if m["mode"] != "SND")), every)
     if r["n"] < 60:
         return
@@ -135,7 +135,7 @@ def what_moves(every: list[dict]) -> None:
     e, t = r["enemy"], r["mate"]
     lead = f"A spawn with an enemy under {e[0][1]} seconds away gets used <b>{e[0][2]:.1f}×</b> as often as an average one; with a teammate that close, <b>{t[0][2]:.1f}×</b>." if e[0][2] and t[0][2] else ""
     ln = r["line"]; lines = []
-    if min(n for _, n in ln.values()) >= 20:
+    if hill and min(n for _, n in ln.values()) >= 20:
         share = {k: a / n for k, (a, n) in ln.items()}; most = max(share.values()) or 1
         lead = f"When more of a team is past the hill than behind it, the other team's next spawn is somewhere else <b>{pc(share['past'])}</b> of the time. With more of them behind it, <b>{pc(share['back'])}</b>." + (f"<br>{lead}" if lead else "")
         lines = [K.callout_list("The Other Team Is", ["Moves"], [(n_, [pc(share[k])], ui.tip(n_, f"The spawn moved {ln[k][0]} of {ln[k][1]} times", align="l"), share[k] / most, None)
@@ -223,7 +223,7 @@ def spawn_section(every, here, mp, mo, one, names, only=None, key="frm", top=56)
                     with st.expander(f"See the Other {many(len(T) - len(show), 'Time')}"):
                         ui.html(spawn_strips([t for t in T if t not in show], areas, one))
         if not only and (gk == "ALL" or len(groups) == 1):          # (the same whichever hill it is)
-            what_moves(every)
+            what_moves(every, hp)
         return
 
     if view == "dots":
@@ -934,7 +934,7 @@ def after_plant(here, every, mp, spx, spot_card) -> None:
                              format_func=({"all": "Every Hold", "won": "Successful Holds", "died": "Died Holding"} if hold else {"all": "Every Retake", "won": "Successful Retakes"}).get)
     show = "all"
     if art:
-        with c1:
+        with c1, st.container(horizontal=True, horizontal_alignment="right", key=f"cb_right_post_{mp}"):
             show = st.segmented_control("View", ["who", "call", "all"], default="who", required=True, key=f"frm_post_view_{mp}", label_visibility="collapsed", format_func={"who": "Usual Spots", "call": "By Callout", "all": "Every Round"}.get) or "who"
     rt = [r for r in every_ if r["side"] == view and site in ("ALL", r.get("site")) and who in ("ALL", r["player"]) and (which == "all" or which == "won" and r["won"] or which == "died" and r["died_at"])]
     if not rt:

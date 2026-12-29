@@ -54,7 +54,7 @@ RACE_CSS = """<style>
 .lv-row { position: absolute; left: 0; right: 0; top: 0; width: 100%; height: var(--rh); box-sizing: border-box; border: 0; border-bottom: 1px solid var(--rule) !important; padding: 0 10px 0 14px; text-align: left;
   display: grid; grid-template-columns: 26px 118px 34px minmax(0, 1fr) 74px; gap: 10px; align-items: center; transition: transform .5s cubic-bezier(.4, 0, .2, 1), background .2s; }
 .lv-row:hover { background: color-mix(in srgb, var(--ink) 5%, transparent) !important; } .lv-row.on { background: color-mix(in srgb, var(--ink) 8%, transparent) !important; box-shadow: inset 3px 0 0 var(--e); }
-.lv-row .rk { font-size: 24px; font-weight: 300; color: var(--muted); } .lv-row.first .rk, .lv-row.first .vl { color: var(--blue); }
+.lv-row .rk { font-size: 24px; font-weight: 300; color: var(--muted); } .lv-row .rk.tie { font-size: 16px; font-weight: 400; white-space: nowrap; } .lv-row.first .rk, .lv-row.first .vl { color: var(--blue); }
 .lv-row .nm { display: flex; flex-direction: column; font-size: 16px; line-height: 1.2; white-space: nowrap; min-width: 0; } .lv-row .nm b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; } .lv-row .nm small { font-size: 12px; color: var(--muted); }
 .lv-row .mv { font-size: 12px; font-weight: 600; text-align: center; white-space: nowrap; color: var(--muted); } .lv-row .mv.up { color: var(--blue); }
 .lv-row .br { position: relative; height: 12px; background: var(--track); } .lv-row .br .z { position: absolute; top: -4px; bottom: -4px; width: 1px; background: var(--steel); } .lv-row .br .f { position: absolute; top: 0; bottom: 0; transition: left .5s, width .5s; }

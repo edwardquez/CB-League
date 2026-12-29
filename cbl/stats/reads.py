@@ -670,7 +670,7 @@ def board(who: str, pm, mvps: dict | None = None, most: int = 6) -> list[dict]:
     if len(mar) >= 3 and mar[who] > 0:
         i = list(mar.index).index(who)
         won = sum(1 for v in (mvps or {}).values() if v[0] == who); ns = me.series_id.nunique()
-        sg = lambda v: f"{v:+.2f}".replace("-", "\u2212")  # noqa: E731
+        from cbl.stats.profile import signed as sg
         if i < 3:
             t = (f"Best MAR in the league: {_b(sg(mar[who]))}, with {mar.index[1]} next at {sg(mar.iloc[1])}." if i == 0 else
                  f"{('', 'Second', 'Third')[i]} in the league in MAR: {_b(sg(mar[who]))}, behind {mar.index[0]}'s {sg(mar.iloc[0])}.")

@@ -115,6 +115,7 @@ def improved(order):
 
 
 SHADE = "linear-gradient(90deg, rgba(8,14,26,.93), rgba(8,14,26,.68) 46%, rgba(8,14,26,.18))"
+SHADE_NARROW = "linear-gradient(to top, rgba(8,14,26,.9), rgba(8,14,26,.72) 55%, rgba(8,14,26,.42))"          # (a phone's words run the width of the picture)
 
 
 def photo(mp: str, big: bool = False) -> str:
@@ -146,7 +147,7 @@ CSS = f"""<style>
 .ra-soon {{ border:1px solid {ui.RULE}; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; font-size:15px; font-weight:600; color:{ui.MUTED}; padding:20px; line-height:1.5; }} .ra-soon span {{ font-weight:400; font-size:12.5px; }}
 @media (max-width: 1000px) {{ .ra-mvp {{ grid-template-columns:minmax(0,1fr); }} }}
 @media (max-width: 760px) {{
-  .ra-hero {{ height:178px; }} .ra-hero > div {{ padding:14px 16px; }} .ra-hero .w {{ font-size:46px; }}
+  .ra-hero {{ height:178px; }} .ra-hero::after {{ background:{SHADE_NARROW}; }} .ra-hero > div {{ padding:14px 16px; }} .ra-hero .w {{ font-size:46px; }}
   .ra-case {{ grid-template-columns:minmax(0,1fr); gap:10px; }} .ra-t {{ flex-direction:row; }} .ra-t .ra-ph {{ width:122px; height:auto; min-height:142px; }} .ra-t .bd {{ flex:1; }} .ra-t .cap {{ font-size:11.5px; left:9px; right:7px; }}
 }}
 </style>"""
@@ -283,7 +284,7 @@ def rec(col, label, fmt=WHOLE, d=None, how=where, note=lambda r: ""):
     r = d.iloc[0]; ties = d[(d[col] - r[col]).abs() < 1e-9]
     own = d.groupby("player")[col].max().sort_values(ascending=False)
     return {"label": label, "v": fmt(r[col]), "who": join(sorted(ties.player.unique())), "names": set(ties.player), "ties": len(ties), "fmt": fmt, "raw": float(r[col]), "map": r["map"] if "map" in d else "", "sid": r["series_id"],
-            "where": (f"done {len(ties)} times, first by {r['player']}: " if len(ties) > 1 else "") + note(r) + how(r), "ser": f"{short(r['title']) + ' ' if tid is None else ''}Series {int(r['series_no'])}",
+            "where": (f"done {len(ties)} times, first by {r['player']}: " if len(ties) > 1 else "") + note(r) + how(r), "ser": f"{short(r['title']) + ' ' if tid is None else ''}Series\u00a0{int(r['series_no'])}",
             "own": [(p, float(v)) for p, v in own.items()], "five": [(q["player"], float(q[col]), note(q) + how(q)) for _, q in d.head(5).iterrows()]}
 
 
@@ -306,7 +307,7 @@ if len(sw):
                short(tid) if tid else "every title"))
 lg = S.loc[S.maps_played.idxmax()]
 g3.append(("Longest series", f"{int(lg.maps_played)} maps", f"Series {int(lg.series_no)}", f"{max(lg.wins_a, lg.wins_b)}-{min(lg.wins_a, lg.wins_b)} · {short(lg.title)}"))
-for mo, nm in (("HP", "Hardpoint"), ("OVL", "Overload")):
+for mo, nm in (("HP", "Hardpoint"), ("OVL", "Overload"), ("HJ", "Hijack")):
     mm = M[M["mode"] == mo].copy()
     if mm.empty:
         continue
@@ -333,10 +334,11 @@ g4 = [car("kills", "Kills", lambda v: f"{int(v):,}"), car("damage", "Damage", ui
       ("Maps played", str(int(n.max())), join(sorted(mp_lead)), "tied" if len(mp_lead) > 1 else ""),
       car("hill_time", "Time on the hill", lambda v: f"{int(v // 60)}:{int(v % 60):02d}", pm[pm["mode"] == "HP"], lambda p, x: f"{len(x[x.player == p])} Hardpoint maps"),
       car("first_bloods", "First Bloods", lambda v: str(int(v)), pm[pm["mode"] == "SND"], lambda p, x: f"{len(x[x.player == p])} SnD maps"),
-      car("overloads", "Overloads", lambda v: str(int(v)), pm[pm["mode"] == "OVL"], lambda p, x: f"{len(x[x.player == p])} Overload maps")]
+      car("overloads", "Overloads", lambda v: str(int(v)), pm[pm["mode"] == "OVL"], lambda p, x: f"{len(x[x.player == p])} Overload maps"),
+      car("hj_plants", "Hijack plants", lambda v: str(int(v)), pm[pm["mode"] == "HJ"], lambda p, x: f"{len(x[x.player == p])} Hijack maps")]
 
 ui.html(CSS + f"""<style>
-.ra-call {{ display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:16px; margin-top:22px; }} .ra-c {{ height:160px; }} .ra-c::after {{ background:{SHADE}; }}
+.ra-call {{ display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:16px; margin-top:22px; }} .ra-c {{ height:160px; }} .ra-c::after {{ background:{SHADE}; }} @media (max-width: 760px) {{ .ra-c::after {{ background:{SHADE_NARROW}; }} }}
 .ra-c > div {{ position:absolute; z-index:1; inset:0; padding:16px 20px; color:#F4F6F4; display:flex; flex-direction:column; justify-content:flex-end; gap:4px; }} .ra-c .t {{ font-size:24px; font-weight:300; line-height:1.2; text-wrap:balance; }} .ra-c .s {{ font-size:14px; line-height:1.4; }}
 .ra-r {{ border-bottom:1px solid {ui.RULE}; }} .ra-r summary {{ list-style:none; cursor:pointer; display:grid; grid-template-columns:minmax(0,230px) 118px minmax(0,1fr) 14px; gap:20px; align-items:center; padding:14px 2px 12px 0; }} .ra-r summary::-webkit-details-marker {{ display:none; }}
 .ra-r summary:focus-visible {{ outline:2px solid {ui.INK}; outline-offset:-2px; }} .ra-r .a {{ display:flex; flex-direction:column; gap:2px; min-width:0; font-size:13px; line-height:1.35; color:{ui.MUTED}; }} .ra-r .a b {{ font-size:17px; font-weight:600; color:{ui.INK}; }}

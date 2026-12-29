@@ -112,7 +112,18 @@ def title_id(season: str) -> str | None:
 
 
 def keep_to(key: str, options: list) -> None:
-    """Before a dropdown whose options can change: a pick that isn't one of them any more goes back to the first. It's set, not dropped:
-    dropped, the page would use the first one while the browser went on showing the old pick."""
-    if options and key in st.session_state and st.session_state[key] not in options:
-        st.session_state[key] = options[0]
+    """Before a picker. Its pick is still there when you come back from another tab or page (Streamlit forgets a control that isn't on
+    screen), and a pick that isn't one of the options any more goes back to the first. It's set, not dropped: dropped, the page would use
+    the first one while the browser went on showing the old pick."""
+    S, memo = st.session_state, f"_pick_of_{key}"
+    if key not in S and S.get(memo) in options:
+        S[key] = S[memo]
+    if options and key in S and S[key] not in options:
+        S[key] = options[0]
+    if key in S:
+        S[memo] = S[key]
+
+
+def forget(key: str) -> None:
+    """A picker back to its first option, as if it had never been touched."""
+    st.session_state.pop(key, None); st.session_state.pop(f"_pick_of_{key}", None)

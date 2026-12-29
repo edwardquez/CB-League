@@ -114,6 +114,7 @@ ui.html(f"""<style>
   .sl-k {{ padding:12px 8px 10px; min-height:84px; }} .sl-k b {{ font-size:32px; }} .sl-k > span {{ font-size:12px; }}
   .sl-p {{ padding:11px 10px 10px; }} .sl-p .n {{ display:block; font-size:14.5px; }} .sl-p .n span {{ display:block; font-size:12px; margin-top:1px; }} .sl-f {{ gap:2px; margin-top:7px; height:12px; }} .sl-f i.w, .sl-f i.l {{ height:12px; }}
 }}
+@media (max-width: 640px) {{ .sl-k {{ min-height:{98 if any(len(q[1]) > 16 for q in KN) else 84}px; }} }}     /* one that takes two lines doesn't leave the others' line above its own */
 /* a series */
 .sl-m {{ font-size:13px; line-height:1.4; color:{ui.MUTED}; }} .sl-m b {{ font-weight:600; font-size:14px; color:{ui.INK}; }}
 .sl-t {{ display:grid; grid-template-columns:5px minmax(0,1fr) 24px; gap:12px; align-items:center; font-size:17px; min-height:36px; margin-top:4px; color:{ui.MUTED}; }} .sl-t:first-of-type {{ margin-top:10px; }}
@@ -166,18 +167,19 @@ shown = [r for r in rows if (kind == "all" or kind in KD[r["_id"]]) and (not who
 won = sum(bool(who) and r["winner"] == side_of(r, who) for r in shown); lost = sum(bool(who) and r["winner"] in ("A", "B") and r["winner"] != side_of(r, who) for r in shown)
 ui.html("<style>.st-key-sl_top { margin-top:26px; } @media (max-width: 640px) { .st-key-sl_top [data-testid='stHorizontalBlock'] { flex-flow: row wrap !important; }"
         " .st-key-sl_top [data-testid='stColumn'] { flex: 1 1 0 !important; min-width: 0 !important; width: auto !important; }"
-        " .st-key-sl_top [data-testid='stColumn']:first-child { flex: 1 0 100% !important; } }</style>")
-top = st.container(key="sl_top").columns([3, 1, 1], vertical_alignment="bottom")
+        " .st-key-sl_top [data-testid='stColumn']:first-child { flex: 1 0 100% !important; } .st-key-sl_top .sl-h { padding-bottom: 10px; } }</style>")
+top = st.container(key="sl_top").columns([3, 1, 1], vertical_alignment="center")
 with top[0]:
     lab = next(q[1] for q in KN if q[0] == kind)
     head = (f"{who}, {won}–{lost}" if who else "Every Series") if kind == "all" else (f"{who}, {lab}" if who else lab)
-    ui.html(f"<div style='display:flex; align-items:baseline; gap:4px 14px; flex-wrap:wrap'><div role='heading' class='cb-h2' data-sc style='margin:0; font-weight:300; font-size:34px; line-height:1.15; letter-spacing:-.5px'>{head}</div>"
-            f"<span style='font-size:13px; color:{ui.MUTED}'>{len(shown)} series, newest first</span></div>")
+    ui.html(f"<div class='sl-h' style='display:flex; align-items:baseline; gap:4px 14px; flex-wrap:wrap'><div role='heading' class='cb-h2' data-sc style='margin:0; font-weight:300; font-size:34px; line-height:1.15; letter-spacing:-.5px'>{head}</div>"
+            f"<span style='font-size:13px; color:{ui.MUTED}'>{len(shown)} series{', newest first' if len(shown) > 1 else ''}</span></div>")
 with top[1]:
     st.download_button("Series CSV", S.drop(columns=["private_note", "veto"], errors="ignore").to_csv(index=False).encode(), "series.csv", "text/csv", width="stretch")
 with top[2]:
     cols = ["series_id", "map_no", "mode", "map", "player", "team", "result", "kills", "deaths", "assists", "damage", "hill_time",
-            "first_bloods", "first_deaths", "bombs_planted", "overloads", "carrier_kills", "kills_as_carrier", "mar"]
+            "first_bloods", "first_deaths", "bombs_planted", "overloads", "carrier_kills", "kills_as_carrier",
+            "data_uploaded", "hj_plants", "dunks", "remote_plants", "interceptions", "mar"]
     st.download_button("Maps CSV", PM[cols].round(3).to_csv(index=False).encode(), "maps.csv", "text/csv", width="stretch")
 ui.html(f"<div style='border-top:2px solid {ui.INK}; margin-top:10px'></div>")
 if not shown:
@@ -185,7 +187,7 @@ if not shown:
 
 TAGS = {"sweep": "Sweep", "final": "Final Map", "back": "Won From 2 Down", "early": "Ended Early"}
 STAT = {"HP": ("Hill", "hill_time", ui.mmss), "SND": ("FB ±", "fbnet", lambda v: ui.sg(v, 0) if v == v else "—"),
-        "OVL": ("OVL", "overloads", lambda v: "—" if v != v else str(int(v)))}
+        "OVL": ("OVL", "overloads", lambda v: "—" if v != v else str(int(v))), "HJ": ("Plants", "hj_plants", lambda v: "—" if v != v else str(int(v)))}
 OBJ = ("Obj", "objective_kills", lambda v: "—" if v != v else str(int(v)))
 
 
@@ -246,8 +248,9 @@ def recap(r, sid, ms, flip) -> None:
             with c3[0], st.container(key=f"cblink_adv_{sid}"):
                 st.page_link("pages/9_Film_Room.py", label="Advanced Recap", query_params={"series": sid}, width="stretch")
         if st.session_state.get(f"show_link_{sid}"):
-            st.code(f"?series={sid}", language=None)
-            ui.html(ui.note("Add this to the end of the app's address to open this recap.", 0, 12))
+            at_ = (st.context.url or "").split("?")[0].replace("/~/+", "")          # (Streamlit Cloud runs the app one level down from the address people see)
+            st.code(f"{at_}?series={sid}", language=None)
+            ui.html(ui.note("Opens this recap." if at_ else "Add this to the end of the app's address to open this recap.", 0, 12))
         if at == 0:
             sp = PM[PM.series_id == sid]
             g = sp.groupby(["team", "player"]).agg(k=("kills", "sum"), d=("deaths", "sum"), a=("assists", "sum"), dmg=("damage", "sum"), mar=("mar", "sum")).reset_index().assign(x=0.0)
@@ -261,7 +264,10 @@ def recap(r, sid, ms, flip) -> None:
             hi, lo = max(m["score_a"], m["score_b"]), min(m["score_a"], m["score_b"])
             ui.html(f"<div style='font-size:14px; margin-top:6px'><b style='font-weight:600'>{LONG.get(m['mode'], m['mode'])} on {m['map']}</b> · {hi}–{lo}{ln} · Won by <span data-sc>{', '.join(r['team_a'] if m['winner'] == 'A' else r['team_b'])}</span>"
                     + (" · Partial scoreboard" if m.get("board") == "partial" else "") + "</div>" + sides_table(data_, r, flip, stat, scores={"A": int(m["score_a"]), "B": int(m["score_b"])}))
-        ui.html(ui.legend([("".join(ui.swatch(c, 14, 12) for c in ui.pal()["ramp"]), "Lowest → Highest " + ("in This Series" if at == 0 else "in This Lobby")), ("", "— Means It Wasn't Recorded")]))
+        # a total says which maps it's short of: a scoreboard without damage (or assists) adds nothing to it
+        gone = sorted({int(n_) for n_, g_ in PM[PM.series_id == sid].groupby("map_no") if g_["damage"].isna().any() or g_["assists"].isna().any()})
+        why = [("", "— Means It Wasn't Recorded")] if at and int(at) in gone else [("", f"Damage and Assists Without Map{'s' if len(gone) > 1 else ''} {ui.join([str(n_) for n_ in gone])}: Not Recorded There")] if gone and not at else []
+        ui.html(ui.legend([("".join(ui.swatch(c, 14, 12) for c in ui.pal()["ramp"]), "Lowest → Highest " + ("in This Series" if at == 0 else "in This Lobby"))] + why) + "<div style='height:14px'></div>")
         if at and m["_id"] in vods:
             with st.container(key=f"cblink_map_{sid}"):
                 st.page_link("pages/9_Film_Room.py", label="Open This Map's Breakdown in the Film Room", query_params={"map": m["_id"]})
@@ -274,6 +280,8 @@ def card(sid: str, who: str | None) -> None:
     flip = who is not None and side_of(r, who) == "B"                        # the player picked has their team on top
     d, mv, w = r["date"], mvps.get(sid), r["winner"]
     n_open = st.session_state.get(f"sl_open_{sid}")
+    if n_open is not None and st.session_state.get(f"sl_tab_{sid}") in {0} | {int(m["map_no"]) for m in ms}:
+        n_open = st.session_state[f"sl_open_{sid}"] = st.session_state[f"sl_tab_{sid}"]          # the tab just picked, so the map outlined up here is the one shown under it
     is_open = n_open is not None
     with st.container(key=f"slc_{sid}"):
         c1, c2 = st.columns([1, 1.86], vertical_alignment="center")

@@ -5,8 +5,8 @@ import numpy as np
 import pandas as pd
 
 SPOKES = ["Slaying", "Objective", "Playmaking", "Defense", "Clutch", "Steadiness"]
-SPOKE_HELP = ["Kills, K/D and damage combined.", "Hill time (counts double) and overloads.",
-              "First bloods, plants, kills while carrying.", "Carrier kills, untraded kills, staying alive.",
+SPOKE_HELP = ["Kills, K/D and damage combined.", "Hill time (counts double), overloads, and Hijack plants.",
+              "First bloods, SnD plants, kills while carrying the overload.", "Carrier kills, Hijack interceptions, untraded kills, staying alive.",
               "How much better on pressure maps than other maps.", "Mostly avoiding bad nights (70%), plus good maps (30%)."]
 
 
@@ -23,6 +23,28 @@ def _fill(d, col):
     return d[col].fillna(d.groupby(["player", "mode"])[col].transform("mean")).fillna(0)
 
 
+def _blend(*parts) -> pd.Series:
+    """The average of several rankings [(ranking, weight)], each player's over the ones they have. A mode nobody has played this season
+    (Overload since Modern Warfare 4, Hijack before it) is simply not part of it: it used to turn the whole average into nothing, which
+    showed as 50 for everybody."""
+    t = pd.DataFrame({i: s for i, (s, _) in enumerate(parts)}, dtype=float); w = pd.Series({i: float(w) for i, (_, w) in enumerate(parts)})
+    if t.empty:
+        return pd.Series(dtype=float)
+    return pr((t * w).sum(axis=1, min_count=1) / (t.notna() * w).sum(axis=1).replace(0, np.nan))
+
+
+def _hijack(d: pd.DataFrame) -> tuple[pd.Series, pd.Series, pd.Series]:
+    """Per player, a Hijack map: (what their plants are worth: a dunk is two thrown in, plants, interceptions)."""
+    h = d[d["mode"] == "HJ"]
+    if h.empty or "dunks" not in h:
+        e = pd.Series(dtype=float); return e, e, e
+    n = lambda c: h[c].astype(float)  # noqa: E731
+    worth = (2 * n("dunks").fillna(0) + n("remote_plants").fillna(0)).where(n("dunks").notna() | n("remote_plants").notna())
+    plants = n("hj_plants").fillna(n("dunks").fillna(0) + n("remote_plants").fillna(0)).where(h[["hj_plants", "dunks", "remote_plants"]].notna().any(axis=1))
+    by = lambda s: s.groupby(h["player"]).mean()  # noqa: E731
+    return by(worth), by(plants), by(n("interceptions"))
+
+
 def spokes(d: pd.DataFrame, players: list[str]) -> tuple[pd.DataFrame, pd.DataFrame]:
     d = d.copy()
     d["ck"] = _fill(d, "carrier_kills"); d["kac"] = _fill(d, "kills_as_carrier"); d["pl"] = d.bombs_planted.fillna(0)
@@ -31,14 +53,12 @@ def spokes(d: pd.DataFrame, players: list[str]) -> tuple[pd.DataFrame, pd.DataFr
     hp = d[d["mode"] == "HP"].groupby("player").hill_time.mean()
     ovl = d[d["mode"] == "OVL"].groupby("player").overloads.mean()
     ckk = d[d["mode"] == "OVL"].groupby("player").ck.mean()
-    if len(hp) and len(ovl):
-        ob = pr((2 * pr(hp) + pr(ovl)) / 3)
-    else:
-        ob = pr(hp) if len(hp) else (pr(ovl) if len(ovl) else pd.Series(dtype=float))
+    worth, plants, stops = _hijack(d)
+    ob = _blend((pr(hp), 2), (pr(ovl), 1), (pr(worth), 1))
     sn = d[d["mode"] == "SND"].groupby("player"); kacs = d[d["mode"] == "OVL"].groupby("player").kac.mean()
-    pmk = pr((pr(sn.first_bloods.mean()) + pr(sn.pl.mean()) + pr(kacs)) / 3)
+    pmk = _blend((pr(sn.first_bloods.mean()), 1), (pr(sn.pl.mean()), 1), (pr(kacs), 1))
     nts = gg.non_traded_kills.sum() / gg.kills.sum().clip(lower=1)
-    de = pr((pr(ckk) + pr(nts) + pr(gg.deaths.mean(), True)) / 3)
+    de = _blend((pr(ckk), 1), (pr(stops), 1), (pr(nts), 1), (pr(gg.deaths.mean(), True), 1))
     stepup = d.groupby(["player", "press"]).mar.mean().unstack()
     for c in (True, False):
         if c not in stepup:
@@ -54,22 +74,30 @@ def spokes(d: pd.DataFrame, players: list[str]) -> tuple[pd.DataFrame, pd.DataFr
     sp = pd.DataFrame({"Slaying": sl, "Objective": ob, "Playmaking": pmk, "Defense": de, "Clutch": cl,
                        "Steadiness": stdy}).reindex(players).fillna(50).round().astype(int)
     det = pd.DataFrame({"kpm": gg.kills.mean(), "kd": kd, "dmg": gg.damage.mean(), "hill": hp, "ovl": ovl, "ck": ckk,
-                        "fb": sn.first_bloods.mean(), "pl": sn.pl.mean(), "kac": kacs, "nts": nts, "dpm": gg.deaths.mean(),
+                        "fb": sn.first_bloods.mean(), "pl": sn.pl.mean(), "kac": kacs, "nts": nts, "dpm": gg.deaths.mean(), "hjp": plants, "itc": stops,
                         "cp": stepup[True], "co": stepup[False], "npress": d[d.press].groupby("player").size(),
                         "dud": st.dud * 100, "good": st.good * 100, "n": st.n}).reindex(players)
     return sp, det
 
 
+def signed(v: float, d: int = 2) -> str:
+    """+0.25, −0.10, and 0.00 for what rounds to nothing (never −0.00)."""
+    s = f"{abs(v):.{d}f}"
+    return s if float(s) == 0 else ("+" if v > 0 else "\u2212") + s
+
+
 def raw_lines(det: pd.DataFrame) -> dict:
     fm = lambda v, f: "—" if pd.isna(v) else f(v)  # noqa: E731
-    mmss = lambda v: f"{int(v) // 60}:{int(v) % 60:02d}"  # noqa: E731
+    mmss = lambda v: f"{int(round(v)) // 60}:{int(round(v)) % 60:02d}"  # noqa: E731
+    n2 = lambda v: f"{v:.2f}"  # noqa: E731
+    some = lambda r, *cols: " · ".join(f"{fm(r[c], f)}{w}" for c, f, w in cols if det[c].notna().any())  # noqa: E731   (only what somebody has: no Overload in Modern Warfare 4)
     out = {}
     for p, r in det.iterrows():
         out[p] = [f"{r.kpm:.1f} kills/map · {r.kd:.2f} K/D · {r.dmg:,.0f} damage/map",
-                  f"Hill {fm(r.hill, mmss)}/map · {fm(r.ovl, lambda v: f'{v:.2f}')} overloads/map",
-                  f"{fm(r.fb, lambda v: f'{v:.2f}')} first bloods · {fm(r.pl, lambda v: f'{v:.2f}')} plants · {fm(r.kac, lambda v: f'{v:.2f}')} kills as carrier",
-                  f"{fm(r.ck, lambda v: f'{v:.1f}')} carrier kills · {r.nts * 100:.0f}% kills untraded · {r.dpm:.1f} deaths/map",
-                  f"Pressure maps {fm(r.cp, lambda v: f'{v:+.2f}')} vs other maps {fm(r.co, lambda v: f'{v:+.2f}')} MAR/map ({0 if pd.isna(r.npress) else int(r.npress)} pressure maps)",
+                  some(r, ("hill", mmss, " on the hill/map"), ("ovl", n2, " overloads/map"), ("hjp", n2, " Hijack plants/map")),
+                  some(r, ("fb", n2, " first bloods"), ("pl", n2, " SnD plants"), ("kac", n2, " kills as carrier")),
+                  some(r, ("ck", lambda v: f"{v:.1f}", " carrier kills"), ("itc", n2, " interceptions"), ("nts", lambda v: f"{v * 100:.0f}%", " kills untraded"), ("dpm", lambda v: f"{v:.1f}", " deaths/map")),
+                  f"Pressure maps {fm(r.cp, signed)} vs other maps {fm(r.co, signed)} MAR/map ({0 if pd.isna(r.npress) else int(r.npress)} pressure maps)",
                   f"Bad nights {r.dud:.0f}% · Good maps {r.good:.0f}% ({int(r.n)} maps)"]
     return out
 
@@ -87,11 +115,12 @@ def chip_stats(d: pd.DataFrame, det: pd.DataFrame, players: list[str]) -> dict:
     def modewin(mo):
         x = d[d["mode"] == mo]
         return x.groupby("player").result.apply(lambda s: (s == "W").mean())
+    _, hjp, itc = _hijack(d); some = lambda s: s if len(s) and s.max() > 0 else pd.Series(dtype=float)  # noqa: E731   (nobody is #1 at something nobody has done)
     return {"Kills/map": gg.kills.mean(), "K/D": kd, "Damage/map": gg.damage.mean(), "MAR/map": gg.mar.mean(),
             "Win %": gg.result.apply(lambda s: (s == "W").mean()), "HP K/D": modekd("HP"), "SnD K/D": modekd("SND"),
-            "Overload K/D": modekd("OVL"), "SnD win %": modewin("SND"), "Overload win %": modewin("OVL"),
+            "Overload K/D": modekd("OVL"), "Hijack K/D": modekd("HJ"), "SnD win %": modewin("SND"), "Overload win %": modewin("OVL"), "Hijack win %": modewin("HJ"),
             "Hardpoint win %": modewin("HP"), "Hill time": hpg.hill_time.mean(), "Overloads": ovg.overloads.mean(),
-            "Carrier kills": ovg.ck.mean(), "Kills as carrier": ovg.kac.mean(), "Plants": sn.pl.mean(),
+            "Carrier kills": ovg.ck.mean(), "Kills as carrier": ovg.kac.mean(), "SnD plants": some(sn.pl.mean()), "Hijack plants": some(hjp), "Interceptions": some(itc),
             "First bloods": sn.first_bloods.mean(), "Fewest first deaths": -sn.first_deaths.mean(),
             "Assists/map": gg.assists.mean(), "Good-map rate": good,
             "Clutch step-up": pd.Series({p: det.loc[p, "cp"] - det.loc[p, "co"] for p in players})}

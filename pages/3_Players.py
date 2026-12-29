@@ -27,7 +27,8 @@ ui.html("<style>@media (max-width: 640px) { .st-key-pl_head [data-testid='stHori
         # between a phone and a full-size screen: the name takes its own line, so the pickers under it have room for their words
         " @media (min-width: 641px) and (max-width: 1240px) { .st-key-pl_head [data-testid='stHorizontalBlock'] { flex-wrap: wrap !important; row-gap: 22px !important; }"
         " .st-key-pl_head [data-testid='stColumn'] { flex: 1 1 210px !important; min-width: 210px !important; }"
-        " .st-key-pl_head [data-testid='stColumn']:first-child { flex: 1 1 100% !important; } }</style>")
+        " .st-key-pl_head [data-testid='stColumn']:first-child { flex: 1 1 100% !important; } }"
+        " @media (max-width: 640px) { .st-key-pl_head [data-testid='stColumn']:first-child { padding-bottom: 14px; } }</style>")
 c0, c1, c2 = st.container(key="pl_head").columns([2, 1, 1], vertical_alignment="bottom")
 with c1:
     plist = ePick.players or everyone
@@ -130,7 +131,7 @@ with c1:
                  f"<div style='position:relative; height:26px'><div style='position:absolute; left:50%; top:0; bottom:0; width:1px; background:{ui.STEEL}'></div>"
                  f"<div class='cb-gx{'' if v >= 0 else ' fromr'}' style='position:absolute; top:5px; height:16px; left:{(50 if v >= 0 else 50 - wd):.1f}%; width:{max(wd, 0.6):.1f}%; background:{c}'></div></div>"
                  f"<span style='text-align:right; font-size:13px'>{ui.sg(v)}</span>{ui.tip(f'{lab}: {ui.sg(v, 2)} MAR', tx, align='l')}</div>")
-    ui.html(ui.label("Where the MAR comes from", margin_top=12) + f"<div style='margin-top:10px'>{rows}</div>"
+    ui.html(ui.label("Where the MAR comes from", margin_top=26) + f"<div style='margin-top:10px'>{rows}</div>"
             f"<div style='display:grid; grid-template-columns:140px minmax(0,1fr) 52px; gap:10px; padding-top:8px; border-top:1px solid {ui.RULE}; margin-top:4px'>"
             f"<span style='font-size:13px; font-weight:600'>Total MAR</span><span></span><span style='text-align:right; font-size:14px; font-weight:600'>{ui.sg(pm.mar.sum())}</span></div>"
             + ui.note("Gray: Replacement Credit, earned on every map, so it grows with maps played.", 10, 12))
@@ -146,7 +147,7 @@ with c2:
     fig.add_trace(go.Scatter(y=d.mar, mode="markers", marker=dict(color=ui.mix(ui.STEEL, ui.BG, .25), size=5), hovertext=lab, hoverinfo="text"))
     fig.add_trace(go.Scatter(y=roll, mode="lines", line=dict(color=ui.INK, width=2.5), hoverinfo="skip"))
     ui.plotly_layout(fig, 240); fig.update_xaxes(showticklabels=False, showgrid=False); fig.update_yaxes(tickformat="+.1f")
-    ui.html(ui.label("Form · 5-map rolling MAR", margin_top=12))
+    ui.html(ui.label("Form · 5-map rolling MAR", margin_top=26))
     st.plotly_chart(fig, config=ui.PLOT_CONFIG, width="stretch")
     ui.html(ui.legend([(ui.swatch(ui.INK, 18, 3), "5-map average"), (ui.swatch(ui.mix(ui.STEEL, ui.BG, .25), 8, 8, True), "Single map"),
                        (f"<span style='width:18px; border-top:1px dashed {ui.BLUE}; display:inline-block'></span>", "Season average")]))
@@ -174,7 +175,7 @@ if RD:
 k, dd = int(pm.kills.sum()), int(pm.deaths.sum())
 section("Slaying", "All modes combined",
         [(f"{k / max(dd, 1):.2f}", "K/D", ui.INK), (f"{pm.kills.mean():.1f}", "Kills per map", ui.INK), (ui.n0(pm.damage.mean()), "Damage per map", ui.INK),
-         (("+" if k - dd > 0 else "") + str(k - dd), "Plus/minus", ui.INK)],
+         (ui.sg(k - dd, 0), "Plus/minus", ui.INK)],
         [(f"{k:,}", "Kills"), (f"{dd:,}", "Deaths"), (f"{pm.deaths.mean():.1f}", "Deaths per map"), (f"{pm.assists.mean():.1f}", "Assists per map"),
          (f"{pm.non_traded_kills.mean():.1f}", "Non-traded kills per map"), (ui.n0(pm.highest_streak.max()), "Best Streak")])
 
@@ -208,10 +209,11 @@ for mo in ["HP", "SND", "OVL", "HJ"]:
                       (ui.n0(m.damage.mean()), "Damage per map"), (ui.n0(m.highest_streak.max()), "Best Streak")]
         col = ("OVL", "overloads", lambda v: "—" if v != v else str(int(v)))
     else:
-        kp = [(ui.sg(m.mar.sum(), 2), "MAR", ui.BLUE), (f"{kd:.2f}", "K/D", ui.INK), (f"{m.kills.mean():.1f}", "Kills per map", ui.INK),
-              (ui.n0(m.damage.mean()), "Damage per map", ui.INK)]
-        stt = base
-        col = ("Obj", "objective_kills", lambda v: "—" if v != v else str(int(v)))
+        kp = [(ui.sg(m.mar.sum(), 2), "MAR", ui.BLUE), (f"{kd:.2f}", "K/D", ui.INK), (ui.n0(m.hj_plants.sum(min_count=1)), "Plants", ui.INK),
+              (ui.n0(m.data_uploaded.mean()), "Data uploaded per map", ui.INK)]
+        stt = base + [(ui.n0(m.dunks.sum(min_count=1)), "Dunks"), (ui.n0(m.remote_plants.sum(min_count=1)), "Remote plants"), (ui.n0(m.interceptions.sum(min_count=1)), "Interceptions"),
+                      (f"{m.kills.mean():.1f}", "Kills per map"), (ui.n0(m.damage.mean()), "Damage per map")]
+        col = ("Plants", "hj_plants", lambda v: "—" if v != v else str(int(v)))
     name = {"HP": "Hardpoint", "SND": "Search and Destroy", "OVL": "Overload", "HJ": "Hijack"}[mo]
     section(name, f"{nm} map{'' if nm == 1 else 's'}" + (" · small sample" if nm < 5 else ""), kp, stt)
     ui.html("<div style='height:14px'></div>")       # breathing room between the stat line and the map list

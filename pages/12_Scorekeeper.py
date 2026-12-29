@@ -564,7 +564,7 @@ def veto_ui(S, tcfg):
                 if close:
                     ui.html(f"<p class='vt-note'>Ratings Have This One Too Close to Call ({round(pct * 100)}%), So Flip a Coin.</p>")
                 else:
-                    ui.html(f"<p class='vt-line'>{sq(side)}<b>{escape(tn[side])}</b> Are Favoured, {round(pct * 100)}% From Player Ratings, So They Choose.</p>")
+                    ui.html(f"<p class='vt-line'>{sq(side)}<b>{escape(tn[side])}</b> Are Favored, {round(pct * 100)}% From Player Ratings, So They Choose.</p>")
             else:
                 if VT["flip"]:
                     with st.container(horizontal=True, vertical_alignment="center", gap="small"):

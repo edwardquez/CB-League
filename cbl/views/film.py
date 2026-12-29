@@ -101,15 +101,10 @@ if kind == "league":
     of = f"{len(ALL)} of {total}" if tid and total else str(len(ALL))
 else:
     of = str(len(ALL))
-bar = "".join(f"<div class='cb-gx' style='flex:{cov[k]} 1 0; background:{c}; animation-delay:{.15 + i * .22:.2f}s'></div>"
-              for i, (k, c) in enumerate(zip(modes, (ui.INK, ui.BLUE, ui.STEEL))))
-lab = "".join(f"<span>{MN[k]} {cov[k]}</span>" for k in modes)
 ui.html(K.CM.CSS if ONLY else
         "<div style='display:flex; justify-content:space-between; align-items:baseline; gap:8px'>" + ui.label("Maps with a VOD", margin_top=8)
         + f"<span style='font-size:13px; color:{ui.MUTED}'>{of} {'maps' if kind == 'league' else 'tournament maps'}</span></div>"
-        f"<div role='img' style='display:flex; gap:3px; height:14px; margin-top:10px'>{bar}</div>"
-        f"<div style='display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap; margin-top:8px; font-size:13px'>{lab}</div>"
-        "<div style='height:28px'></div>" + K.CM.CSS)
+        + ui.mode_bar({k: cov[k] for k in modes}, SHORT, "Maps with a VOD") + "<div style='height:28px'></div>" + K.CM.CSS)
 
 
 def open_map(mid):
@@ -132,12 +127,12 @@ if qg:
     del st.query_params["series"]
 qs = st.query_params.get("scout")       # a player's page: scout them
 if qs:
-    st.session_state[TAB] = "scout"; st.session_state["fr_scout"] = qs; st.session_state.pop("frs_mode", None)
+    st.session_state[TAB] = "scout"; st.session_state["fr_scout"] = qs; page.forget("frs_mode")
     del st.query_params["scout"]
 qh = st.query_params.get("h2h")         # Rivalries: the two teams' matchup, as "Player~Player"
 if qh and "~" in qh:
     a_, b_ = qh.split("~", 1)
-    st.session_state[TAB] = "h2h"; st.session_state["fr_ma"] = a_; st.session_state[f"fr_mb_{a_}"] = b_
+    st.session_state[TAB] = "h2h"; st.session_state["fr_ma"] = a_; st.session_state[f"fr_mb_{a_}"] = b_; st.session_state["fr_h2hx"] = "Two Players|Matchup"
     del st.query_params["h2h"]
 qm = st.query_params.get("onmap")       # Maps & Modes: one map's Map Explorer, as "MODE~Map"
 if qm and "~" in qm:
@@ -155,6 +150,7 @@ def filter_row(key, allow_all=True, pick_map=False, every=False, map_picker=True
     maps to pick from that have no VOD yet."""
     opts = (["ALL"] if allow_all and len(modes) > 1 else []) + modes
     c1, c2 = st.columns([1.4, 1], vertical_alignment="center")
+    page.keep_to(f"{key}_mode", opts)
     with c1:
         mo = st.segmented_control("Mode", opts, default=opts[0], required=True, key=f"{key}_mode", label_visibility="collapsed",
                                   format_func=lambda o: "All Modes" if o == "ALL" else SHORT[o]) or opts[0]
@@ -170,11 +166,12 @@ def filter_row(key, allow_all=True, pick_map=False, every=False, map_picker=True
             k_, now = f"{key}_map_{mo}", (tid, kind)
             if st.session_state.get(f"{k_}_in", now) != now and (was := st.session_state.get(k_)) in names + more:      # league to tournaments, or another season: a map with a
                 st.session_state[k_] = was if was in names or not names else names[0]                                         # VOD there (set either way, so the picker says what's so there)
-            st.session_state[f"{k_}_in"] = now
+            st.session_state[f"{k_}_in"] = now; page.keep_to(k_, names + more + (["ALL"] if every else []))
             mp = st.selectbox("Map", names + more + (["ALL"] if every else []), key=k_, label_visibility="collapsed",
                               format_func=lambda o: f"Every {SHORT[mo]} Map" if o == "ALL" else f"{o} (no VOD yet)" if o in more else o)
             mp = None if mp == "ALL" else mp
         else:
+            page.keep_to(f"{key}_map_{mo}", ["ALL"] + names)
             mp = st.selectbox("Map", ["ALL"] + names, key=f"{key}_map_{mo}", label_visibility="collapsed",
                               format_func=lambda o: "All Maps" if o == "ALL" else o)
             mp = None if mp == "ALL" else mp
@@ -215,12 +212,12 @@ def figure_row(among):
 
 
 def rank_of(vals: dict, who, low=False):
-    """'#2 of 6' for one player among everyone with a value."""
+    """'#2 of 6' for one player among everyone with a value, 'T2 of 6' when somebody has the same."""
     v = {p: x for p, x in vals.items() if x is not None}
     if who not in v or len(v) < 2:
         return ""
     r = 1 + sum(1 for x in v.values() if (x < v[who] if low else x > v[who]))
-    return f"#{r} of {len(v)}"
+    return f"{'T' if sum(x == v[who] for x in v.values()) > 1 else '#'}{r} of {len(v)}"
 
 
 def plural(n, word):
@@ -1120,7 +1117,7 @@ def callouts_view(mo: str, mp: str, here: list[dict]) -> None:
             body.append(row)
         ui.html(h2("Who Plays It Best", right=from_maps(games_, "Game", small=every_)) + intro(
             ("Damage and hill time are per map." if mo == "HP" else "Damage is per map.") + f" Shaded by rank: {ui.better()}.")
-            + K.shaded_table([("Player", "left"), ("Games", "right"), ("W–L", "right"), ("K–D", "right"), ("K/D", "right"), ("Damage", "right")] + ([(extra, "right")] if extra else []),
+            + K.shaded_table([("Player", "left"), ("Games", "right"), ("W\u2060–\u2060L", "right"), ("K–D", "right"), ("K/D", "right"), ("Damage", "right")] + ([(extra, "right")] if extra else []),
                              body, {2, 3, 4, 5, 6} if extra else {2, 3, 4, 5}, f"frm_best_{mo}_{K._slug(mp)}", min_width=600))
 
 
@@ -1525,8 +1522,8 @@ def scout_maps(who, games, picked=None):
     record, K/D and that mode's own numbers, best K/D first, shaded like the other tables (each column by rank, darker
     is better). Every map of the mode shows, whatever the map picker says (the one picked is marked)."""
     cols_mode = {
-        "HP": [("ht", "Hill Time / Game"), ("ow", "Opening Win %"), ("tr", "Deaths Traded"), ("life", "Avg Life")],
-        "SND": [("surv", "Survival %"), ("ow", "First Bloods Won"), ("cl", "Clutches Won"), ("pl", "Plants")],
+        "HP": [("ht", "Hill Time / Game"), ("ow", "Opening Won–Lost"), ("tr", "Deaths Traded"), ("life", "Avg Life")],
+        "SND": [("surv", "Survival %"), ("ow", "First Bloods Won–Lost"), ("cl", "Clutches Won"), ("pl", "Plants")],
         "HJ": [("cs", "Carry Time / Game"), ("sc", "Carries Scored"), ("ck", "Carrier Kills"), ("dt", "Dunks · Throw-Ins")],
     }
     blocks = ""
@@ -1575,7 +1572,7 @@ def scout_maps(who, games, picked=None):
         nm_ = len(rows_)
         blocks += (f"<details class='fr-mm'{' open' if not blocks else ''}><summary><span>{MN[mode_]}</span>"
                    f"<span class='fr-mm-n'>{plural(nm_, 'map')} · {plural(len(gm), 'game')}</span></summary>"
-                   + K.shaded_table([("Map", "left"), ("Games", "right"), ("W–L", "right"), ("K/D", "right"), ("Kills–Deaths", "right")]
+                   + K.shaded_table([("Map", "left"), ("Games", "right"), ("W\u2060–\u2060L", "right"), ("K/D", "right"), ("Kills–Deaths", "right")]
                                     + [(lab_, "right") for _, lab_ in cols_mode[mode_]], [r for _, r in rows_], shade, f"fr_scoutmaps_{mode_}",
                                     min_width=860, lows=set()) + "</details>")
     if blocks:
@@ -1612,7 +1609,7 @@ def watch_the_difference(ms, pac, mo, mp):
     ca, cv, cb, cn = st.columns([1, 0.16, 1, 0.9], vertical_alignment="center")
     a = ca.selectbox("Player", pl_, key=f"{k_}_0", label_visibility="collapsed")
     with cv:
-        ui.html(f"<div class='fr-vs' style='text-align:center; font-size:13px; font-weight:600; letter-spacing:1.5px; text-transform:uppercase; color:{ui.MUTED}'>vs</div>"
+        ui.html(f"<div class='fr-vs cb-by' style='white-space:nowrap; margin:0 -6px; text-align:center; font-size:13px; font-weight:600; letter-spacing:1.5px; text-transform:uppercase; color:{ui.MUTED}'>vs</div>"
                         "<style>@media (max-width: 640px) { .fr-vs { line-height: 1; padding: 2px 0 16px; } }</style>")
     b = cb.selectbox("Against", [p for p in pl_ if p != a], key=f"{k_}_1" if st.session_state.get(f"{k_}_1") != a else f"{k_}_1b",
                      label_visibility="collapsed")
@@ -1755,9 +1752,11 @@ def ticker(games: list) -> None:
     the keyboard and of screen readers, and is only there while the strip moves."""
     press = K.presser("lg", [m["id"] for m in games], open_map)
     out = ""
-    for m in games:
+    names = [(m["label"] or "").split(" · Map")[0] for m in games]
+    if kind == "tournament" and len({n.split(" · ")[0] for n in names}) == 1:          # one tournament: its name says nothing a card needs, the match does
+        names = [n.split(" · ", 1)[-1] for n in names]
+    for m, ser in zip(games, names):
         d0 = pd.Timestamp(m["date"]) if m["date"] else None
-        ser = (m["label"] or "").split(" · Map")[0]
         side = lambda t: (f"<div class='s{' w' if m['winner'] == t else ''}'><i style='background:{TEAM_COL[t]}'></i><span data-sc>{m['team_' + t.lower()] or 'Team ' + t}</span><b class='cbn'>{m['score_' + t.lower()]}</b></div>")  # noqa: E731, B023
         out += (f"<a href='#' class='cbgo' draggable='false' {press(m['id'])} aria-label='Open {m['map']}, {ser}'><div class='p'>{ui.img_tag(m['map'], 'thumb')}</div><div class='x'><div class='d'><span>{ser}</span><span>{d0.strftime('%b') + ' ' + str(d0.day) if d0 is not None else ''}</span></div>"
                 f"{side('A')}{side('B')}<div class='m'>{m['map']} · {SHORT[m['mode']]}{' · Short-Handed' if m.get('away_list') else ''}</div></div></a>")
@@ -1771,7 +1770,7 @@ def ticker(games: list) -> None:
 .cbtk .x {{ min-width:0; padding:11px 13px 10px; display:flex; flex-direction:column; gap:5px; }} .cbtk .d {{ display:flex; justify-content:space-between; gap:8px; font-size:12px; line-height:1.2; color:{ui.MUTED}; white-space:nowrap; }} .cbtk .d span:first-child {{ overflow:hidden; text-overflow:ellipsis; }}
 .cbtk .s {{ display:grid; grid-template-columns:8px minmax(0,1fr) auto; gap:8px; align-items:center; font-size:13px; line-height:1.35; }} .cbtk .s i {{ width:8px; height:8px; }} .cbtk .s span {{ overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }} .cbtk .s b {{ font-size:15px; font-weight:400; }} .cbtk .s.w span, .cbtk .s.w b {{ font-weight:600; }}
 .cbtk .m {{ margin-top:auto; font-size:12px; line-height:1.2; color:{ui.MUTED}; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }}
-@media (max-width:640px) {{ .cbtk {{ margin:0 -4px; }} .cbtk a {{ width:292px; margin-right:10px; grid-template-columns:72px minmax(0,1fr); height:112px; }} .cbtk .x {{ padding:11px 12px 10px; }} .cbtk.go {{ -webkit-mask-image:linear-gradient(90deg, transparent, #000 14px, #000 calc(100% - 14px), transparent); mask-image:linear-gradient(90deg, transparent, #000 14px, #000 calc(100% - 14px), transparent); }} }}</style>
+@media (max-width:640px) {{ .cbtk.go {{ margin:0 -4px; }} .cbtk a {{ width:292px; margin-right:10px; grid-template-columns:72px minmax(0,1fr); height:112px; }} .cbtk .x {{ padding:11px 12px 10px; }} .cbtk.go {{ -webkit-mask-image:linear-gradient(90deg, transparent, #000 14px, #000 calc(100% - 14px), transparent); mask-image:linear-gradient(90deg, transparent, #000 14px, #000 calc(100% - 14px), transparent); }} }}</style>
 <div class='cbtk' data-nocu role='region' aria-label='Latest games'><div class='cbtk-s'><div class='cbtk-c'>{out}</div><div class='cbtk-c' aria-hidden='true'>{out.replace("<a href", "<a tabindex='-1' href")}</div></div></div>""")
 
 
@@ -1850,7 +1849,7 @@ elif tab == "players":
                                        "cl": (g("clears"), str(int(g("clears")))), "hc": (g("helped"), str(int(g("helped"))))}))
             cols = [("cs", "Carry Time", "With the Spike, per map"), ("sc", "Carries Scored", "Per map, dunked or thrown in"), ("ad", "Avg Push", "How far a carry gets"), ("sp", "Push Speed", "Of the way, each second"),
                     ("kc", "Killed Carrying", "Per map, fewest to the right"), ("du", "Dunks", "Per map"), ("ti", "Throw-Ins", "Per map"), ("ck", "Carrier Kills", "Per map"),
-                    ("st", "Stopped At", "How far that carrier got, least to the right"), ("cl", "Clears", "Per map, plants they cleared"), ("hc", "Helped Clear", "Per map, on the station for one")]
+                    ("st", "Stopped At", "The carrier's push, least to the right"), ("cl", "Clears", "Per map, plants they cleared"), ("hc", "Helped Clear", "Per map, on the station for one")]
             both = {p: v for p, _, v in rows2}
             lines = per_map([(p, nm_, {**v, **both.get(p, {})}) for p, nm_, v in rows], ("sc", "kc", "du", "ti", "ck", "cl", "hc"))
             stat_lines("Hijack Overview", cols, lines, f"gf-hj-{mp}", lambda: K.heat_table([("cs", "Carry Time / Map"), ("sc", "Carries Scored"), ("ad", "Avg Push"), ("sp", "Push Speed"), ("kc", "Killed Carrying"),
@@ -1945,7 +1944,7 @@ elif tab == "players":
             dot_col = [TEAM_COL.get(tm.get(p), ui.INK) for p in d_.index]
             fig.add_scatter(x=px_, y=py_, mode="markers+text", text=[p[:2].upper() for p in d_.index], textfont=dict(color=[ui.on(c) for c in dot_col], size=10),
                             marker=dict(size=sz, color=dot_col, line=dict(color=ui.BG, width=2)),
-                            hovertext=[f"<b>{p} · {int(d_.loc[p, 'n'])} maps</b><br>Deaths traded: {d_.loc[p, 'x']:.0f}%<br>"
+                            hovertext=[f"<b>{p} · {ui.one(str(int(d_.loc[p, 'n'])) + ' maps')}</b><br>Deaths traded: {d_.loc[p, 'x']:.0f}%<br>"
                                        f"Teammates traded: {d_.loc[p, 'y']:.0f}% of those who died near them" for p in d_.index], hoverinfo="text")
             ui.plotly_layout(fig, height=400)
             fig.update_xaxes(range=[x0, x1], title=dict(text="Their Deaths Traded by a Teammate →", font=dict(size=12, color=ui.MUTED)),
@@ -1954,8 +1953,8 @@ elif tab == "players":
                              showgrid=False, showticklabels=False, ticks="")
             ui.html(h2("Trading", right=from_maps(len(ms), small=small_all)) + intro("Across: how often a teammate trades their death.",
                                                                                      "Up: how often they trade a teammate who dies near them.")
-                    + ui.legend([(ui.swatch(BEST, 12, 12), "Plays with the team"), (ui.swatch(MIDQ, 12, 12), "Trades teammates, but dies alone"),
-                                 (ui.swatch(MIDW, 12, 12), "Gets traded, rarely trades"), (ui.swatch(WORST, 12, 12, border=f"1px solid {ui.RULE2}"), "Rarely trades either way")]))
+                    + ui.corners([(MIDQ, "Trades teammates, but dies alone"), (BEST, "Plays with the team"),
+                                  (WORST, "Rarely trades either way"), (MIDW, "Gets traded, rarely trades")]))
             plot(fig, K.QUAD_BOX)
             ui.html(foot("Dots are player initials, sized by VOD maps. Dashed lines are the average."))
 
@@ -2059,7 +2058,7 @@ elif tab == "players":
         hp_ = F.hill_phases(hpm) if hpm else {}
         if hp_:
             rr, cn = [], {}
-            for p in sorted(hp_, key=K.share_order(lambda p: [hp_[p][ph] for ph in F.PHASES])):
+            for p in sorted(hp_, key=lambda p: (-sum(hp_[p][ph] for ph in F.PHASES), p)):          # (the most hill time first, as the numbers on the right go)
                 v_ = hp_[p]; tot = sum(v_[ph] for ph in F.PHASES) or 1
                 tp = ui.tip(p, *(f"{ph}: {ui.mmss(v_[ph])} per map ({round(100 * v_[ph] / tot)}%)" for ph in F.PHASES), plural(v_["n"], "VOD map"), align="l")
                 rr.append((p, [v_[ph] for ph in F.PHASES], ui.mmss(tot), tp, v_["n"]))
@@ -2136,7 +2135,7 @@ elif tab == "players":
             if not t_ or not t_["maps"]:
                 continue
             k_ = t_["maps"]
-            rows_.append((p, k_, {"n": (t_["n"] / k_, f"{t_['n'] / k_:.1f}"), "flips": (t_["flips"] / k_, f"{t_['flips'] / k_:.1f}"), "good": (t_["good"], str(t_["good"]) if t_["good"] else "–"), "bad": (t_["bad"], str(t_["bad"]) if t_["bad"] else "–"),
+            rows_.append((p, k_, {"n": (t_["n"] / k_, f"{t_['n'] / k_:.1f}"), "flips": (t_["flips"] / k_, f"{t_['flips'] / k_:.1f}"), "good": (t_["good"], str(t_["good"])), "bad": (t_["bad"], str(t_["bad"])),
                                   "stops": (t_["stops"] / k_, f"{t_['stops'] / k_:.1f}"), "back": (t_["back"] / k_, ui.mmss(t_["back"] / k_))}))
         rows_.sort(key=lambda r: -r[2]["n"][0])
         near_, clear_ = T_.get("near", [0, 0]), T_.get("clear", [0, 0])
@@ -2203,6 +2202,7 @@ elif tab == "scout":
     mine_all = [m for m in ALL if who in m["team"] and (mo is None or m["mode"] == mo)]
     with c3:
         mnames = sorted({m["map"] for m in mine_all}, key=lambda x: (-sum(1 for m in mine_all if m["map"] == x), x))
+        page.keep_to(f"frs_map_{mo}", ["ALL"] + mnames)
         mp = st.selectbox("Map", ["ALL"] + mnames, key=f"frs_map_{mo}", label_visibility="collapsed",
                           format_func=lambda o: "All Maps" if o == "ALL" else o)
     mp = None if mp == "ALL" else mp
@@ -2252,7 +2252,7 @@ elif tab == "scout":
     def tile(i, lab, val, vals, low, tip_):
         r, nn = rank_n(vals, low)
         frac = (nn - r) / max(nn - 1, 1) if r else 0
-        rk = f"#{r} of {nn}" if r else ""
+        rk = rank_of(vals, who, low)
         return (f"<div class='cb-tap fr-pt cb-rise' tabindex='0' style='animation-delay:{.15 + i * .06:.2f}s'>"
                 f"<div class='fr-pt-v cbn'>{val}</div><div class='fr-pt-l'>{lab}</div>"
                 f"<div class='fr-pt-r'><div class='fr-pt-b'><i class='cb-gx' style='width:{max(frac * 100, 3):.0f}%; animation-delay:{.3 + i * .06:.2f}s'></i></div>"
@@ -2292,8 +2292,7 @@ elif tab == "scout":
             extras.append((f"{w_}–{l__}", f"{lab_} Won–Lost"))
     if v.get("life") is not None and mo != "SND":
         lf = {p: P[p].get("life") for p in order}
-        r_, nn_ = rank_n(lf)
-        extras.append((ui.mmss(v["life"]), "Avg Life" + (f" · #{r_} of {nn_}" if r_ else "")))
+        extras.append((ui.mmss(v["life"]), "Avg Life" + (f" · {rank_of(lf, who)}" if rank_of(lf, who) else "")))
     radar_ = ""
     if who in fp["v"]:
         fmt_ = [lambda x: ui.mmss(x) + " / Map", pc, lambda x: f"{x:.2f}", lambda x: f"{x:.2f}× Avg", pc, lambda x: f"{pc(x)} On Time"]
@@ -2445,6 +2444,7 @@ elif tab == "h2h":
     gpool = [m for m in ALL if gmo is None or m["mode"] == gmo]
     with cg:
         gnames = sorted({m["map"] for m in gpool})
+        page.keep_to(f"fr_h2h_map_{gmo}", ["ALL"] + gnames)
         gmp = st.selectbox("Map", ["ALL"] + gnames, key=f"fr_h2h_map_{gmo}", label_visibility="collapsed",
                            format_func=lambda o: "All Maps" if o == "ALL" else o)
     gms = [m for m in gpool if gmp in ("ALL", m["map"])]
@@ -2475,8 +2475,7 @@ elif tab == "h2h":
                     "Big Number: their kills on that player.", "Small Number: every kill between the two.",
                     f"{K.strong()} cells: the player on the left wins that matchup.")
                     + K.team_key(gms, gtm)
-                    + K.h2h_grid(GPL, gfg["h2h"], gtm, gfg["open_h2h"], vs_(gms, GPL), OL=gfg["open_l2h"])
-                    + foot(f"{from_maps(len(gms))}."))
+                    + K.h2h_grid(GPL, gfg["h2h"], gtm, gfg["open_h2h"], vs_(gms, GPL), OL=gfg["open_l2h"]))
 
             elif _v == "Matchup":
                 # the matchup: its title and rule, what it is, then the two pickers on their own level row
@@ -2486,7 +2485,7 @@ elif tab == "h2h":
                 ca, cv, cb = st.columns([1, 0.14, 1], vertical_alignment="center")
                 a = ca.selectbox("Player", PL, key="fr_ma", label_visibility="collapsed")
                 with cv:
-                    ui.html(f"<div class='fr-vs' style='text-align:center; font-size:13px; font-weight:600; letter-spacing:1.5px; text-transform:uppercase; color:{ui.MUTED}'>vs</div>"
+                    ui.html(f"<div class='fr-vs cb-by' style='white-space:nowrap; margin:0 -6px; text-align:center; font-size:13px; font-weight:600; letter-spacing:1.5px; text-transform:uppercase; color:{ui.MUTED}'>vs</div>"
                             "<style>@media (max-width: 640px) { .fr-vs { line-height: 1; padding: 2px 0 16px; } }</style>")
                 others = [p for p in PL if p != a and vs_maps[(a, p)]] or [p for p in PL if p != a]
                 page.keep_to(f"fr_mb_{a}", others)
@@ -2853,11 +2852,13 @@ elif tab == "maps":
                                             textfont=dict(color=ui.rgba(K.M.ink, 1 if on_ else .45), size=12, family=ui.FONT),
                                             marker=dict(symbol="square-open", size=22, color=ui.rgba(K.M.ink, .9 if on_ else .35), line=dict(width=2)))
                         fig_gap(); plot(fig)
+                        by_ = {m["id"]: m for m in here}          # the ones over too soon to draw: said, so this adds up with Pick-Ups and Carrier Deaths
+                        short_ = sum((rv == "all" or kind_of(c["ended"]) == rv) and goal in ("ALL", F.goal_of(by_[c["id"]], c["team"], c["t0"])) for c in cs) - len(shown)
                         ui.html(K.map_foot([(K.line_key(HEAT["B"]), "Planted or thrown in"), (K.line_key(HEAT["A"]) + K.cross_key(HEAT["A"]), "Carrier killed"),
                                             (K.line_key(K.M.grey), "Dropped, thrown or handed over"),
                                             (f"<span style='display:inline-block; width:9px; height:9px; border-radius:50%; border:2px solid {ui.INK}; box-sizing:border-box'></span>",
                                              "Pick-up"),
-                                            ("", f"{len(shown)} carries shown")]))
+                                            ("", f"{len(shown)} carries shown" + (f", {short_} over too soon to draw" if short_ > 0 else ""))]))
                 elif _v == "Pick-Ups and Carrier Deaths":
                     picks = [c for c in cs if c["pick"]]
                     deaths = [c for c in cs if c["drop"] and c["ended"] == "carrier killed"]

@@ -46,7 +46,8 @@ EXTRA = {"HP": [("hill", "Hill Time", "Hill Time per Map", "Average seconds spen
 FIN = [("fin", "Finishing", "Finishing · Kills Above Expected", "Kills per map beyond what the player’s damage usually turns "
         "into. Positive means they finish their fights; negative means teammates often get the kill. A tendency more than a fixed trait.",
         lambda v: ui.sg(v, 2))]
-defs = BASE + EXTRA.get(scope, []) + (FIN if "fin" in t else [])
+EXTRA[scope] = [x for x in EXTRA.get(scope, []) if t[x[0]].fillna(0).ne(0).any()]          # (not a stat nobody has yet)
+defs = BASE + EXTRA[scope] + (FIN if "fin" in t else [])
 keys = [d[0] for d in defs]
 stat = st.pills("Stat", keys, default="mar", format_func=lambda k: next(d[1] for d in defs if d[0] == k), required=True, key="st_stat",
                 label_visibility="collapsed") or "mar"
@@ -133,11 +134,11 @@ for p, r in t.sort_values("mar", ascending=False).iterrows():
 ui.html("<div style='height:28px'></div>")
 c1, c2 = st.columns([3, 1], vertical_alignment="center")
 with c1:
-    ui.html(ui.label(f"Full table · {LONG[scope]} · the whole season" if season not in (None, "ALL") else f"Full table · {LONG[scope]}"))
+    ui.html("<style>@media (max-width: 640px) { .st-ft { padding-bottom: 10px; } }</style><div class='cb-by st-ft'>" + ui.label(f"Full table · {LONG[scope]} · the whole season" if season not in (None, "ALL") else f"Full table · {LONG[scope]}") + "</div>")
 with c2:
     st.download_button("Download CSV", t.round(3).to_csv().encode(), file_name=f"standings_{season}_{scope}.csv", mime="text/csv",
                        width="stretch")
 ui.html("<div style='margin-top:4px'>" + ui.table_pc(cols, body, [0, 2, 3, 5], f"stfull_{scope}", min_width=860 if scope == "HJ" else 760, cell_pad="9px 8px") + "</div>"
         + ui.legend([("".join(ui.swatch(c, 14, 12) for c in ui.pal()["ramp"]), "Lowest → highest"),
                      (ui.swatch(ui.mix(ui.ramp(.5), ui.BG, .65)), f"Faded: fewer than {min_maps} maps")])
-        + ui.note("Shaded by rank: " + ui.better() + ". Lower is better for First Deaths.", 6, 12))
+        + ui.note("Shaded by rank: " + ui.better() + "." + (" Lower is better for First Deaths." if lows else ""), 6, 12))

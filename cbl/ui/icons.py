@@ -52,7 +52,7 @@ _FOR = {
     "Score": "score", "Scoreboard": "sheet", "Kill Momentum": "swing", "Kill Swing": "swing", "Tug of War": "versus", "Kill Timeline": "clock", "Hill by Hill": "flag", "Who Held the Hill": "man",
     "Hill Control": "share", "Hill Time Over the Map": "score", "Round by Round": "grid", "Plants": "spike", "Head to Head Kills": "skull",
     "Kills Grid": "grid", "Who Kills Who": "skull", "Trade Network": "links", "Unanswered Runs": "streak", "Overview": "score", "Percentile Rankings": "score", "Playstyle": "radar", "MAR Race": "line", "Kills per Map": "share", "K/D in Wins vs Losses": "versus", "Consistency · Kills per Map": "swing",
-    "Finishing · Kills vs Damage": "cross", "Fight Profile": "bolt", "Kills vs Deaths": "skull", "Hill Time vs K/D": "flag", "First Bloods vs First Deaths": "blood", "Scoring vs Stopping": "spike", "Form by Month": "line",
+    "Finishing · Kills vs Damage": "cross", "Fight Profile": "bolt", "Kills vs Deaths": "skull", "Hill Time vs K/D": "flag", "Plants vs K/D": "spike", "First Bloods vs First Deaths": "blood", "Scoring vs Stopping": "spike", "Form by Month": "line",
     "Who Steps Up": "streak", "Teammate Chemistry": "team", "Player vs Player": "versus", "Hardpoint Maps": "map", "SnD Maps": "map", "Overload Maps": "map", "Hijack Maps": "map", "Rivalry Record by Map": "sheet",
     "Who Plays Each Map Best": "grid", "Every Map": "map", "Map Habits": "route", "Where They Play": "heat", "Hill Spots": "flag", "Spike Openings": "spike", "Past Winners": "cup", "Teams": "team",
 }

@@ -1,4 +1,5 @@
-"""Checks the stats engine against numbers verified by hand from the BO7 workbook.
+"""Checks the stats engine against numbers verified by hand from the BO7 workbook, and recomputed from the saved scoreboards on Dec 29, 2026
+(one scoreboard was corrected after the workbook, which moved a few MAR totals by hundredths and made one more map a pressure map).
 
     python -m pytest tests        (or: python tests/test_stats.py)
 """
@@ -20,7 +21,7 @@ E = Engine(DATA, "BO7")
 
 def test_mar_totals():
     tot = E.pm.groupby("player").mar.sum()
-    expect = {"Arath": 13.48, "Carl": 12.60, "Vera": 6.47, "Miguel": 6.34, "Sal": 5.06, "Jason": 3.89, "Ed": 2.67, "Fonz": -0.32}
+    expect = {"Arath": 13.50, "Carl": 12.59, "Vera": 6.47, "Miguel": 6.00, "Sal": 5.06, "Jason": 3.89, "Ed": 2.66, "Fonz": -0.32}
     for p, v in expect.items():
         assert abs(tot[p] - v) < 0.011, (p, tot[p], v)
 
@@ -43,7 +44,7 @@ def test_ratings():
 
 def test_radar():
     sp = E.profile()["sp"]
-    assert list(sp.loc["Arath"]) == [86, 64, 86, 86, 29, 81]
+    assert list(sp.loc["Arath"]) == [86, 64, 86, 86, 43, 81]
     assert list(sp.loc["Ed"]) == [100, 14, 71, 100, 100, 82]
 
 
@@ -60,12 +61,12 @@ def test_projection():
 
 
 def test_pressure_maps():
-    assert int(E.maps.press.sum()) == 30
+    assert int(E.maps.press.sum()) == 31
 
 
 def test_clutch_shape():
     c = profile.clutch(E.pm, E.players)
-    assert c["Arath"][1] == 30 and c["Arath"][5] == 24
+    assert c["Arath"][1] == 31 and c["Arath"][5] == 23
 
 
 if __name__ == "__main__":

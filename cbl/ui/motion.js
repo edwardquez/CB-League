@@ -238,10 +238,11 @@
 
   function arm(b) {                      // freeze on the first frame, restart, and wait to be seen
     if (!b.querySelector(ANIM)) { b.classList.add("cbm-on"); return; }
-    b.classList.remove("cbm-on");
-    b.classList.add("cbm-reset");
-    void b.offsetWidth;                  // let the browser drop the old animations
-    b.classList.remove("cbm-reset");
+    b.classList.remove("cbm-on");          // (that alone pauses them)
+    // back to the start by the clock. Taking an animation off and putting it back within one frame can leave Chrome
+    // drawing the thing as it was at the start for good: the tournament bracket stayed invisible
+    if (b.getAnimations) b.getAnimations({ subtree: true }).forEach(function (a) { if (a.animationName) a.currentTime = 0; });
+    else { b.classList.add("cbm-reset"); void b.offsetWidth; b.classList.remove("cbm-reset"); }
     seen.unobserve(b);
     seen.observe(b);
   }

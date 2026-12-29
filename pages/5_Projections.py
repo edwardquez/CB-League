@@ -22,7 +22,7 @@ if e.empty:
               "The first ones lean on last season, and this season's maps take over as they're played.", "Oreo won't guess either")
     page.stop()
 
-LBL = {"kills": "Kills", "damage": "Damage", "hill_time": "Hill time", "first_bloods": "First Bloods", "overloads": "Overloads", "hj_plants": "Plants"}
+LBL = {"kills": "Kills", "damage": "Damage", "hill_time": "Hill Time", "first_bloods": "First Bloods", "overloads": "Overloads", "hj_plants": "Plants"}
 MODEN = {"HP": "Hardpoint", "SND": "Search and Destroy", "OVL": "Overload", "HJ": "Hijack"}
 MODES = {"HP": "Hardpoint", "SND": "SnD", "OVL": "Overload", "HJ": "Hijack"}
 STEP = {"kills": 1, "first_bloods": 1, "overloads": 1, "hj_plants": 1, "damage": 100, "hill_time": 5}
@@ -84,7 +84,8 @@ ui.html("<div class='cb-pjhead' style='display:grid; grid-template-columns:160px
         f"<div>{img}</div><div role='heading' class='cb-h2' style='font-weight:300; font-size:34px'>{pl} · {scope}</div></div>"
         "<style>@media (max-width:640px){.cb-pjhead{grid-template-columns:96px minmax(0,1fr) !important}}"
         f"[class*='st-key-pjcard_']{{background:{ui.GLASS}; border-color:{ui.RULE} !important; padding:18px 18px 26px !important; min-height:330px}}"
-        f"[class*='st-key-pjstep_'] button{{min-width:36px; min-height:36px; padding:0; background:transparent}}</style>")
+        f"[class*='st-key-pjstep_'] button{{min-width:36px; min-height:36px; padding:0; background:transparent}}"
+        "[class*='st-key-pjstep_']{margin-top:12px} [class*='st-key-pjstep_'] [data-testid='stMarkdownContainer']{margin-bottom:0 !important}</style>")
 
 
 prior = e.prior
@@ -169,13 +170,13 @@ ui.html("<div style='height:56px'></div>")
 h1, h2 = st.columns([3, 1], vertical_alignment="center")
 with h1:
     ui.html(f"<div role='heading' class='cb-h2' style='font-weight:300; font-size:34px; margin:0'>Everyone on {scope}</div>")
-with h2, st.container(horizontal=True, horizontal_alignment="right"):
+with h2, st.container(horizontal=True, horizontal_alignment="right", key="cb_right_pjcsv"):
     csv = pd.DataFrame([{"player": p, **{f"{s}_{k}": round(r[s][k], 2) for s in stats if s in r for k in ("e", "lo", "hi")}} for p, r in rows])
     st.download_button("Download CSV", csv.to_csv(index=False).encode(), f"projections_{season}_{mode}_{mp}.csv", "text/csv")
 ui.html(f"<div style='border-top:2px solid {ui.INK}; margin-top:4px'></div>"
         + ui.note("Small numbers: the likely range.", 10, 13)
         + "<div style='margin-top:4px'>"
-        + ui.table([("Player", "left")] + [(LBL[s], "right") for s in stats] + [("Confidence", "left", "cb-ondk")], body, min_width=560, cell_pad="10px 8px", cls="pj-tb")
+        + ui.table([("Player", "left")] + [(LBL[s], "right") for s in stats] + [("Confidence", "right", "cb-ondk")], body, min_width=560, cell_pad="10px 8px", cls="pj-tb")
         + "<style>@media (max-width: 640px) { .pj-tb table { min-width: 0 !important; } .pj-tb td, .pj-tb th { padding-left: 5px !important; padding-right: 5px !important; } }</style>" + "</div>")
 
 # ------------------------------------------------------------- track record
@@ -188,7 +189,7 @@ ONLY = {"hill_time": "HP", "first_bloods": "SND", "overloads": "OVL", "hj_plants
 bstats = [s for s in LBL if s in set(bt.stat)]
 intro = st.empty()
 bts = ui.tabs("bt_stat", bstats, LBL)
-c1, c2, c3 = st.columns([1.3, 1, 1.3], vertical_alignment="bottom")
+c1, c2, c3 = st.columns([1.75, 1, 1.75], vertical_alignment="bottom")
 with c1:
     mopts = [ONLY[bts]] if bts in ONLY else ["ALL"] + [m for m in modes if m in set(bt["mode"])]
     btm = st.segmented_control("Mode", mopts, default=mopts[0], format_func=lambda m: "All" if m == "ALL" else MODES[m], required=True, key=f"bt_mode_{bts}") or mopts[0]

@@ -190,11 +190,11 @@ groups = [
           "In MAR, each is worth 1.5 kills, like a carrier kill in Overload: it stops a likely score.")]),
     ("radar", "Playstyle Radar", [
         T("Slaying", "Spoke", "Kills, K/D and damage per map combined."),
-        T("Objective", "Spoke", "Hill time (counts double) and overloads. Carrier kills count toward Defense instead."),
-        T("Playmaking", "Spoke", "Plays that create an advantage: first bloods, plants and kills while carrying the overload."),
-        T("Defense", "Spoke", "Stopping the other team: carrier kills, kills that weren’t traded back, and staying alive."),
+        T("Objective", "Spoke", "Hill time (counts double), overloads, and Hijack plants (a dunk counts as two thrown in). Carrier kills count toward Defense instead. A mode the season doesn't have is left out."),
+        T("Playmaking", "Spoke", "Plays that create an advantage: first bloods, SnD plants and kills while carrying the overload."),
+        T("Defense", "Spoke", "Stopping the other team: carrier kills, Hijack interceptions, kills that weren’t traded back, and staying alive."),
         T("Clutch", "Spoke", "How much better a player’s MAR is on pressure maps than on other maps. Pressure maps: a team can clinch the series, "
-                             "or the map was close (Hardpoint by 25 or fewer, SnD 6–5, Overload by 1)."),
+                             "or the map was close (Hardpoint by 25 or fewer, SnD 6–5, Overload by 1, Hijack by 30 or fewer)."),
         T("Steadiness", "Spoke", "How rarely a player has a bad night (70%) plus how often they have a good one (30%). A bad night is a map well below your own norm "
                                  "and below the league’s typical map. A quiet night that’s still above league level doesn’t count against you.",
           "Small samples are pulled lightly toward the league average."),
@@ -245,7 +245,7 @@ groups = [
         T("Fill-in / replacement", "", "A bad-but-playable game: the 20th-percentile performance in that mode. MAR measures everyone against it."),
         T("Small sample", "Tag", "Shown when a number is built on few maps (under 10 overall, under 5 in one mode), so it can swing a lot."),
         T("Rivalry", "", "Two exact lineups that have met at least twice. Tagged small sample until the third meeting."),
-        T("Pressure map", "", "A map where one team could clinch the series, or one that finished close (Hardpoint by 25 or fewer, SnD 6–5, Overload by 1)."),
+        T("Pressure map", "", "A map where one team could clinch the series, or one that finished close (Hardpoint by 25 or fewer, SnD 6–5, Overload by 1, Hijack by 30 or fewer)."),
         T("Ended early", "Tag", "A series that stopped before either team reached the wins needed for its best-of.",
           "The Scorekeeper records the result when it ends: the leading team by default, or no result if it was tied.")])]
 # ------------------------------------------------------------------ Film Room / Advanced Stats

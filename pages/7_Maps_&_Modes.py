@@ -15,7 +15,6 @@ e = data.engine(tid)
 ts = data.titles()
 NAMES = {"HP": "Hardpoint", "SND": "Search and Destroy", "OVL": "Overload", "HJ": "Hijack"}
 SHORT = {"HP": "Hardpoint", "SND": "SnD", "OVL": "Overload", "HJ": "Hijack"}
-COLS = {"HP": ui.INK, "SND": ui.BLUE, "OVL": ui.STEEL, "HJ": ui.SLATE}
 
 if e.empty:
     ui.splash(f"No {ts.get(season, {}).get('name', '')} maps yet",
@@ -25,11 +24,9 @@ if e.empty:
 M, pm, S = e.maps, e.pm, e.series
 mc = M.groupby("mode").size()
 modes = [k for k in ["HP", "SND", "OVL", "HJ"] if k in mc.index]
-bar = "".join(f"<div class='cb-gx' style='flex:{mc[k]} 1 0; background:{COLS[k]}; animation-delay:{.15 + i * .22:.2f}s'></div>" for i, k in enumerate(modes))
-lab = "".join(f"<span>{NAMES[k]} {mc[k]}</span>" for k in modes)
-ui.html(ui.label("Maps played by mode", margin_top=8) + f"<div role='img' style='display:flex; gap:3px; height:14px; margin-top:10px'>{bar}</div>"
-        f"<div style='display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap; margin-top:8px; font-size:13px'>{lab}</div><div style='height:28px'></div>")
+ui.html(ui.label("Maps played by mode", margin_top=8) + ui.mode_bar({k: int(mc[k]) for k in modes}, SHORT, "Maps played by mode") + "<div style='height:28px'></div>")
 
+page.keep_to("mm_mode", modes)
 mode = st.segmented_control("Mode", modes, default=modes[0], format_func=SHORT.get, required=True, key="mm_mode", label_visibility="collapsed") or modes[0]
 
 # retired maps: retired in every title shown (or the selected title)
@@ -50,6 +47,7 @@ g = mm.groupby("map").agg(n=("gap", "size"), margin=("gap", "mean")).sort_values
 d = pm[pm["mode"] == mode]
 cfg = (ts.get(tids[-1], {}).get("modes") or {}).get(mode, {})
 unit = (cfg.get("score_label") or "points").lower()
+unit = "points" if unit == "score" else unit          # (Hijack's is called Score: "first to 300 points")
 note = f"First to {cfg['win_score']} {unit}" if cfg.get("win_score") else f"Most {unit}"
 
 
@@ -88,7 +86,7 @@ ui.html(f"<div style='display:flex; justify-content:space-between; align-items:b
         "<style>@media (max-width: 640px) { .mm-cards { grid-template-columns: minmax(0,1fr) !important; } }"
         f".mm-film {{ display:flex; justify-content:space-between; margin-top:12px; padding-top:9px; border-top:1px solid {ui.RULE}; font-size:12px; "
         f"font-weight:600; color:{ui.INK} !important; text-decoration:none !important; }} .mm-film:hover {{ color:{ui.BLUE} !important; }}</style>"
-        + ui.note(f"Avg margin: {unit} between the two teams. Best here: highest MAR per map, 2+ maps on it.", 10, 12))
+        + ui.note(f"Avg margin: {unit} between the two teams. Best here: highest MAR per map, from 2 or more maps there once anyone has them.", 10, 12))
 
 with st.container(key="cbgo_mm"):       # the card's On Film link, without loading the app again (motion.js presses these)
     for i_, mp in enumerate(g.index):
@@ -143,10 +141,11 @@ if top:
 
 # ---------------------------------------------------------------- heat grid
 ui.html("<div style='height:48px'></div>")
-h1, h2 = st.columns([3, 1.3], vertical_alignment="bottom")
+h1, h2 = st.columns([2.2, 1.3], vertical_alignment="center")
 with h1:
     ui.html("<div role='heading' class='cb-h2' style='font-weight:300; font-size:34px; margin:0'>Who Plays Each Map Best</div>")
-with h2, st.container(horizontal=True, horizontal_alignment="right"):
+with h2, st.container(horizontal=True, horizontal_alignment="right", key="cb_right_mm"):
+    page.keep_to("mm_metric", ["kd", "mar", "win"])
     metric = st.segmented_control("Stat", ["kd", "mar", "win"], default="kd", required=True, key="mm_metric", label_visibility="collapsed",
                                   format_func={"kd": "K/D", "mar": "MAR / Map", "win": "Win %"}.get) or "kd"
 agg = d.groupby(["map", "player"]).agg(k=("kills", "sum"), dd=("deaths", "sum"), n=("mar", "size"), m=("mar", "mean"),
@@ -184,13 +183,13 @@ for ri, p in enumerate(players):
 ui.html(f"<div style='border-top:2px solid {ui.INK}; margin-top:12px'></div>"
         + ui.note(ui.better().capitalize() + ". Faded: a single map.", 10, 13)
         + f"<div class='mm-heat' style='overflow-x:auto; margin-top:12px'><table style='width:100%; min-width:{70 + len(maps) * 64}px; "
-          f"border-collapse:separate; border-spacing:3px'><colgroup><col class='mm-c0'>{'<col>' * len(maps)}</colgroup>"
+          f"border-collapse:separate; border-spacing:3px; table-layout:fixed'><colgroup><col class='mm-c0' style='width:112px'>{'<col>' * len(maps)}</colgroup>"
           f"<thead><tr><th></th>{th}</tr></thead><tbody>{trs}</tbody></table></div>"
           "<style>@media (max-width: 640px) { .mm-heat { overflow: visible !important; }"
-          " .mm-heat table { min-width: 0 !important; table-layout: fixed; border-spacing: 2px !important; } .mm-heat col.mm-c0 { width: 54px; }"
+          " .mm-heat table { min-width: 0 !important; table-layout: fixed; border-spacing: 2px !important; } .mm-heat col.mm-c0 { width: 54px !important; }"
           f" .mm-heat thead th {{ padding: 6px 0 !important; font-size: {vw_:.2f}vw !important; line-height: 1.2; letter-spacing: -.1px; }}"
           " .mm-heat tbody th { padding: 8px 2px !important; font-size: 13px !important; } .mm-heat td { padding: 9px 0 !important; }"
           " .mm-heat .mm-v { font-size: 12px !important; } }</style>"
         + ui.legend([("".join(ui.swatch(ui.ramp(t), 14, 12) for t in (0, .25, .5, .75, 1)),
-                      f"Lowest → highest {({'kd': 'K/D', 'mar': 'MAR per map', 'win': 'win %'})[metric]} on that map"),
+                      f"Lowest → highest {({'kd': 'K/D', 'mar': 'MAR per map', 'win': 'win %'})[metric]}"),
                      (ui.swatch(ui.TRACK, 14, 12), "— hasn't played it")]))

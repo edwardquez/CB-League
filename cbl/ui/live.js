@@ -8,7 +8,7 @@
   window.__cbLive = true;
   var D = document, KEEP = {}, calm = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
   var MINUS = "\u2212", DASH = "\u2014", EN = "\u2060\u2013\u2060";
-  var sg = function (n) { return function (v) { return (v > 1e-7 ? "+" : v < -1e-7 ? MINUS : "") + Math.abs(v).toFixed(n); }; };
+  var sg = function (n) { return function (v) { var t = Math.abs(v).toFixed(n); return (+t === 0 ? "" : v > 0 ? "+" : MINUS) + t; }; };          // (what rounds to nothing has no sign)
   var FMT = {
     sg1: sg(1), sg2: sg(2), f2: function (v) { return v.toFixed(2); }, f1: function (v) { return v.toFixed(1); }, n0: function (v) { return Math.round(v).toLocaleString("en-US"); },
     si: function (v) { return (v > 0 ? "+" : v < 0 ? MINUS : "") + Math.abs(Math.round(v)).toLocaleString("en-US"); }, pc: function (v) { return Math.round(v * 100) + "%"; },
@@ -35,9 +35,10 @@
         if (x === null) return 1;
         if (y === null) return -1;
         return (low ? x - y : y - x) || (a < b ? -1 : 1);
-      }), at = {};
-      o.forEach(function (p, j) { at[p] = j; });
-      return { o: o, at: at };
+      }), at = {}, pl = {}, tie = {};
+      // at: the row they're drawn on. pl: their place, which players with the same number share
+      o.forEach(function (p, j) { var v = get(i, p, stat), q = o[j - 1], same = j > 0 && v !== null && get(i, q, stat) === v; at[p] = j; pl[p] = same ? pl[q] : j; if (same) tie[p] = tie[q] = true; });
+      return { o: o, at: at, pl: pl, tie: tie, top: o.filter(function (p) { return pl[p] === 0 && get(i, p, stat) !== null; }) };
     });
     var X = function (i) { return N < 2 ? 100 : 100 * i / last; };
     set(root, { "--n": n });
@@ -102,15 +103,15 @@
       ticks.forEach(function (t, i) { t.style.opacity = i === k ? 1 : .28; });
       nb.forEach(function (b, i) { b.className = i === k ? "on" : ""; });
       P.forEach(function (p) {
-        var v = get(k, p, stat), i = rk.at[p], pr = k > 0 && get(k - 1, p, stat) !== null ? ranks[k - 1].at[p] : null, mv = v === null || pr === null ? 0 : pr - i, m = get(k, p, "n") || 0, w = get(k, p, "w") || 0;
+        var v = get(k, p, stat), i = rk.at[p], pos = rk.pl[p], pr = k > 0 && get(k - 1, p, stat) !== null ? ranks[k - 1].pl[p] : null, mv = v === null || pr === null ? 0 : pr - pos, m = get(k, p, "n") || 0, w = get(k, p, "w") || 0;
         var on = sel.indexOf(p) >= 0, neg = v !== null && v < 0 && !low, q = R[p], wide = v === null ? 0 : low ? best / Math.max(v, 1e-4) * 100 : Math.max(Math.abs(v) / span * 100, .8);
-        q.row.style.transform = "translateY(" + i * 100 + "%)"; q.row.className = "lv-row" + (on ? " on" : "") + (i === 0 && v !== null ? " first" : ""); q.row.setAttribute("aria-pressed", on);
+        q.row.style.transform = "translateY(" + i * 100 + "%)"; q.row.className = "lv-row" + (on ? " on" : "") + (pos === 0 && v !== null ? " first" : ""); q.row.setAttribute("aria-pressed", on);
         q.row.style.setProperty("--e", p === sel[0] ? "var(--blue)" : "var(--ink)");
-        q.rk.textContent = v === null ? EN : i + 1; q.vl.textContent = fmt(d.stats[stat].f, v);
+        q.rk.textContent = v === null ? EN : (rk.tie[p] ? "T" : "") + (pos + 1); q.rk.classList.toggle("tie", v !== null && !!rk.tie[p]); q.vl.textContent = fmt(d.stats[stat].f, v);
         q.sub.textContent = m ? (m < d.least ? "Small Sample" : "Maps " + w + EN + (m - w)) : "Yet to Play";
         q.mv.textContent = mv > 0 ? "\u25B2 " + mv : mv < 0 ? "\u25BC " + -mv : ""; q.mv.className = "mv" + (mv > 0 ? " up" : "");
         q.z.style.left = zero + "%"; q.z.style.opacity = lo < 0 ? 1 : 0;
-        set(q.fill, { left: (low || v === null ? 0 : neg ? (v - lo) / span * 100 : zero) + "%", width: wide + "%", background: i === 0 ? "var(--blue)" : neg ? "var(--rule2)" : "var(--steel)" });
+        set(q.fill, { left: (low || v === null ? 0 : neg ? (v - lo) / span * 100 : zero) + "%", width: wide + "%", background: pos === 0 ? "var(--blue)" : neg ? "var(--rule2)" : "var(--steel)" });
         // the line: from the first series they played to this one
         var path = "", x0 = 0, y0 = 0;
         for (var j = 0; j <= k; j++) {
@@ -128,10 +129,14 @@
       });
       // who has led, and since when
       leads.textContent = "";
-      var top = null, many = [];
-      ranks.forEach(function (r, i) { if (get(i, r.o[0], stat) !== null && r.o[0] !== top) { many.push([i, r.o[0], top === null]); top = r.o[0]; } });
+      var top = [], many = [];
+      ranks.forEach(function (r, i) {
+        var now = r.top.slice().sort();
+        if (!now.length || now.join() === top.join()) return;
+        many.push([i, join(now) + (!top.length ? (now.length > 1 ? " Lead From " : " Leads From ") : now.length > 1 ? " Tie in " : top.indexOf(now[0]) >= 0 ? " Pulls Ahead in " : " Takes Over in ")]); top = now;
+      });
       leads.appendChild(el("span", "lv-lab", many.length > 1 ? "Changes at the Top" : "At the Top"));
-      many.forEach(function (m) { var b = el("button", m[0] === k ? "lv-pill on" : "lv-pill", m[1] + (m[2] ? " Leads From " : " Takes Over in ") + T[m[0]].full); b.onclick = function () { go(m[0]); }; leads.appendChild(b); });
+      many.forEach(function (m) { var b = el("button", m[0] === k ? "lv-pill on" : "lv-pill", m[1] + T[m[0]].full); b.onclick = function () { go(m[0]); }; leads.appendChild(b); });
       compare(k, sel);
     }
 

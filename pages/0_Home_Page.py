@@ -155,10 +155,6 @@ cards = "".join(f"<div><span><b>{ts[t]['name']}</b> <i>{ts[t]['year']}</i></span
 soon = "".join(f"<div style='margin-top:12px; font-size:13px; color:{ui.MUTED}'>{t['name']} {t['year']} · Starting Soon</div>" for k, t in ts.items() if t.get("current") and k not in played)
 mc = m.groupby("mode").size()
 mc = mc.reindex([k for k in ["HP", "SND", "OVL", "HJ"] if k in mc.index] + [k for k in mc.index if k not in ("HP", "SND", "OVL", "HJ")])
-cols = {"HP": ui.INK, "SND": ui.BLUE, "OVL": ui.STEEL, "HJ": ui.SLATE}
-bar = "".join(f"<div class='cb-grow' style='flex:{mc[k]} 1 0; background:{cols.get(k, ui.STEEL)}; animation-delay:{.12 * i:.2f}s'></div>"
-              for i, k in enumerate(mc.index))
-lab = "".join(f"<span>{ {'HP': 'Hardpoint', 'SND': 'SnD', 'OVL': 'Overload', 'HJ': 'Hijack'}.get(k, k)} {mc[k]}</span>" for k in mc.index)
 total = int(pm.kills.sum()); per = max(1, -(-total // 24000))
 ui.html(f"<div class='cbh cbh-seas' data-c='{PAL}'><div style='margin-top:48px; padding-bottom:12px; border-bottom:2px solid {ui.INK}; display:flex; justify-content:space-between; align-items:baseline; gap:4px 12px; flex-wrap:wrap'>{ui.label('Seasons')}"
         f"<span style='font-size:12px; color:{ui.MUTED}; font-variant-numeric:tabular-nums'><b class='cbh-n' style='font-weight:600; color:{ui.INK}'>{total:,}</b> Kills, {'One Dot Each' if per == 1 else f'One Dot for Every {per}'}</span></div>"
@@ -166,8 +162,7 @@ ui.html(f"<div class='cbh cbh-seas' data-c='{PAL}'><div style='margin-top:48px; 
         f"<div class='cbh-f' data-cbh='dots' role='img' aria-label='{total:,} kills, one dot each, sorted by season, by mode and by player in turn'></div>"
         f"<div class='cbh-cards{' many' if len(played) > 2 else ''}' style='grid-template-columns:repeat({max(len(played), 1)}, minmax(0,1fr))'>{cards}</div>{soon}</div>"
         f"<div style='margin-top:30px; font-size:13px; color:{ui.MUTED}'>Maps by mode</div>"
-        f"<div role='img' aria-label='Maps by mode' style='display:flex; gap:3px; height:14px; margin-top:10px'>{bar}</div>"
-        f"<div style='display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap; margin-top:8px; font-size:13px'>{lab}</div>")
+        + ui.mode_bar({k: int(mc[k]) for k in mc.index}, {'HP': 'Hardpoint', 'SND': 'SnD', 'OVL': 'Overload', 'HJ': 'Hijack'}, "Maps by mode"))
 
 last = s.date.max()
 ui.html(f"<footer style='margin-top:56px; padding-top:18px; border-top:1px solid {ui.RULE}; display:flex; gap:14px; align-items:flex-start; max-width:640px'>"
