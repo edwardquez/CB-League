@@ -178,7 +178,8 @@ with top[1]:
     st.download_button("Series CSV", S.drop(columns=["private_note", "veto"], errors="ignore").to_csv(index=False).encode(), "series.csv", "text/csv", width="stretch")
 with top[2]:
     cols = ["series_id", "map_no", "mode", "map", "player", "team", "result", "kills", "deaths", "assists", "damage", "hill_time",
-            "first_bloods", "first_deaths", "bombs_planted", "overloads", "carrier_kills", "kills_as_carrier",
+            "avg_hill_time", "contested_hill_time", "kills_per_hill", "dmg_per_hill", "first_bloods", "first_deaths", "bombs_planted", "bombs_defused",
+            "kills_per_round", "dmg_per_round", "overloads", "carrier_kills", "kills_as_carrier",
             "data_uploaded", "hj_plants", "dunks", "remote_plants", "interceptions", "mar"]
     st.download_button("Maps CSV", PM[cols].round(3).to_csv(index=False).encode(), "maps.csv", "text/csv", width="stretch")
 ui.html(f"<div style='border-top:2px solid {ui.INK}; margin-top:10px'></div>")

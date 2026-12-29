@@ -61,7 +61,7 @@ def player_frame(pms: list[dict], m: pd.DataFrame) -> pd.DataFrame:
     pm = pd.DataFrame(pms)
     if pm.empty:
         return pd.DataFrame(columns=["_id", "title", "series_id", "match_id", "player", "team", "mode", "map",
-                                     "result"] + STAT_COLS + ["series_no", "map_no", "date", "seq", "team_size", "lob", "net"])
+                                     "result"] + STAT_COLS + ["series_no", "map_no", "date", "seq", "team_size", "lob", "net", "rounds"])
     for c in STAT_COLS:
         if c not in pm:
             pm[c] = None
@@ -72,6 +72,7 @@ def player_frame(pms: list[dict], m: pd.DataFrame) -> pd.DataFrame:
     pm["lob"] = pm["team_size"].map(lambda n: f"{n}v{n}")
     pm["net"] = pm["kills"] - pm["deaths"]
     pm["fbnet"] = (pm["first_bloods"] - pm["first_deaths"]).fillna(0)
+    pm["rounds"] = pm.match_id.map((pd.to_numeric(m.score_a, errors="coerce") + pd.to_numeric(m.score_b, errors="coerce")).set_axis(m["_id"])).where(pm["mode"] == "SND")
     return pm.sort_values(["seq", "team", "player"]).reset_index(drop=True)
 
 

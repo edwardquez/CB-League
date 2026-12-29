@@ -28,10 +28,14 @@ BASE = [("mar", "MAR", "Maps Above Replacement", "Map wins a player added over a
         ("wp", "Win %", "Map Win Percentage", "Share of maps won.", ui.pct),
         ("stk", "Best Streak", "Longest Streak", "Highest kill streak in a single map.", lambda v: f"{int(v)}")]
 EXTRA = {"HP": [("hill", "Hill Time", "Hill Time per Map", "Average seconds spent in the hardpoint per map.", ui.mmss),
+                ("cont", "Contested", "Contested Hill Time per Map", "Average time on the hill while an enemy was on it too, so nobody scored. Not part of Hill Time.", ui.mmss),
                 ("obj", "Obj Kills", "Objective Kills per Map", "Average kills on or around the hill per map.", lambda v: f"{v:.1f}")],
          "SND": [("fb", "First Bloods", "First Bloods", "Times this player got the first kill of a round.", lambda v: f"{int(v)}"),
                  ("fd", "First Deaths", "First Deaths", "Times this player died first in a round. Lower is better.", lambda v: f"{int(v)}", True),
-                 ("pl", "Plants", "Bomb Plants", "Bombs planted.", lambda v: f"{int(v)}")],
+                 ("pl", "Plants", "Bomb Plants", "Bombs planted.", lambda v: f"{int(v)}"),
+                 ("df", "Defuses", "Bomb Defuses", "Bombs defused.", lambda v: f"{int(v)}"),
+                 ("kpr", "Kills / Round", "Kills per Round", "Kills over every round played. Fairer than kills per map: a map can be 6 rounds or 11.", lambda v: f"{v:.2f}"),
+                 ("dpr", "Damage / Round", "Damage per Round", "Damage over every round played.", ui.n0)],
          "OVL": [("ovl", "Overloads", "Overloads", "Overloads scored.", lambda v: f"{int(v)}"),
                  ("ck", "Carrier Kills", "Carrier Kills", "Kills on the enemy carrier.", lambda v: f"{int(v)}")],
          "HJ": [("data", "Data / Map", "Data Uploaded per Map", "Average points a player's plants uploaded for their team per map: 30 for a dunk, "
@@ -42,7 +46,7 @@ EXTRA = {"HP": [("hill", "Hill Time", "Hill Time per Map", "Average seconds spen
                  lambda v: f"{int(v)}"),
                 ("itc", "Interceptions", "Interceptions", "Enemy throws caught or shot out of the air, taking the Spike away mid-pass.",
                  lambda v: f"{int(v)}"),
-                ("pas", "Passes", "Passes", "Throws of the Data Spike to a teammate.", lambda v: f"{int(v)}")]}
+                ("pas", "Passes", "Passes", "Passes the game counted: caught by a teammate, not picked up off the floor.", lambda v: f"{int(v)}")]}
 FIN = [("fin", "Finishing", "Finishing · Kills Above Expected", "Kills per map beyond what the player’s damage usually turns "
         "into. Positive means they finish their fights; negative means teammates often get the kill. A tendency more than a fixed trait.",
         lambda v: ui.sg(v, 2))]
@@ -84,7 +88,7 @@ html = (f"<div class='cb-fig' style='margin-top:18px'>{html}</div>"
 
 
 # ---- the same ranking as it stood after every series: the page's script plays it, and that list is what shows without it
-F = {"mar": "sg1", "mpm": "sg2", "kd": "f2", "pm": "si", "kpm": "f1", "dmg": "n0", "wp": "pc", "stk": "i", "hill": "ms", "obj": "f1", "data": "n0", "fin": "sg2"}
+F = {"mar": "sg1", "mpm": "sg2", "kd": "f2", "pm": "si", "kpm": "f1", "dmg": "n0", "wp": "pc", "stk": "i", "hill": "ms", "obj": "f1", "cont": "ms", "kpr": "f2", "dpr": "n0", "data": "n0", "fin": "sg2"}
 CMP = ["mar", "mpm", "kd", "kpm", "dmg", "wp", "stk"] + [x[0] for x in EXTRA.get(scope, []) if x[0] != "hjp"]
 if stat not in CMP:
     CMP.append(stat)
@@ -108,7 +112,7 @@ ui.html("<div style='margin-top:30px; display:flex; align-items:baseline; justif
 # remote plants and interceptions get their short scoreboard names so the table fits)
 TBL = [x for x in EXTRA.get(scope, []) if x[0] != "hjp"]
 cols = [("Player", "left"), ("Maps", "right"), ("W-L", "right"), ("MAR", "right"), ("MAR/map", "right"), ("K/D", "right"),
-        ("+/-", "right"), ("K/map", "right"), ("Dmg/map", "right")] + [({"rp": "Remote", "itc": "Int"}.get(x[0], x[1]), "right") for x in TBL]
+        ("+/-", "right"), ("K/map", "right"), ("Dmg/map", "right")] + [({"rp": "Remote", "itc": "Int", "kpr": "K/round", "dpr": "Dmg/round"}.get(x[0], x[1]), "right") for x in TBL]
 src = [("p", None), ("n", None), ("wl", "wp"), ("mar", "mar"), ("mpm", "mpm"), ("kd", "kd"), ("pm", "pm"), ("kpm", "kpm"), ("dmg", "dmg")] + \
       [(x[0], x[0]) for x in TBL]
 fmt = {"mar": ui.sg, "mpm": lambda v: ui.sg(v, 2), "kd": lambda v: f"{v:.2f}", "pm": si, "kpm": lambda v: f"{v:.1f}", "dmg": ui.n0}
@@ -138,7 +142,7 @@ with c1:
 with c2:
     st.download_button("Download CSV", t.round(3).to_csv().encode(), file_name=f"standings_{season}_{scope}.csv", mime="text/csv",
                        width="stretch")
-ui.html("<div style='margin-top:4px'>" + ui.table_pc(cols, body, [0, 2, 3, 5], f"stfull_{scope}", min_width=860 if scope == "HJ" else 760, cell_pad="9px 8px") + "</div>"
+ui.html("<div style='margin-top:4px'>" + ui.table_pc(cols, body, [0, 2, 3, 5], f"stfull_{scope}", min_width=860 if scope in ("HJ", "SND") else 760, cell_pad="9px 8px") + "</div>"
         + ui.legend([("".join(ui.swatch(c, 14, 12) for c in ui.pal()["ramp"]), "Lowest → highest"),
                      (ui.swatch(ui.mix(ui.ramp(.5), ui.BG, .65)), f"Faded: fewer than {min_maps} maps")])
         + ui.note("Shaded by rank: " + ui.better() + "." + (" Lower is better for First Deaths." if lows else ""), 6, 12))

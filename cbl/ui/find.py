@@ -18,7 +18,7 @@ from cbl.ui import film_kit as K, icons, styles as ui
 ALSO = {
     "Percentile Rankings": "rank best worst compare league player card", "Playstyle": "radar archetype slayer shape profile compare", "MAR Race": "value over time season line war replacement wins",
     "Kills per Map": "kpm slaying average", "K/D in Wins vs Losses": "kill death ratio win loss", "Consistency · Kills per Map": "steady spread box median swing", "Finishing · Kills vs Damage": "damage per kill steals stolen",
-    "Fight Profile": "pace fights per minute engagements", "Kills vs Deaths": "kd scatter quadrant", "Hill Time vs K/D": "hardpoint objective time slayer", "First Bloods vs First Deaths": "snd opening fb fd entry",
+    "Fight Profile": "pace fights per minute engagements", "Kills vs Deaths": "kd scatter quadrant", "Hill Time vs K/D": "hardpoint objective time slayer", "Time on the Hill": "hardpoint contested hill time objective", "First Bloods vs First Deaths": "snd opening fb fd entry",
     "Plants vs K/D": "hijack spike dunk objective slayer", "Scoring vs Stopping": "overload carrier", "Form by Month": "hot cold trend streak", "Who Steps Up": "clutch pressure close deciding", "Teammate Chemistry": "duo together with pairs win", "Player vs Player": "head to head against h2h rivalry record",
     "Rivalry Record by Map": "team series map wins", "Who Plays Each Map Best": "map specialist best player heatmap",
     "SnD Overview": "search destroy survival clutch plants last alive", "Hijack Overview": "spike carry dunk plants carrier push depth", "All Gunfight Stats": "everything summary leaders fights", "K/D": "kill death ratio kd",

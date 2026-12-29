@@ -148,8 +148,12 @@ class Engine:
         t["kd"] = t.k / t.d.clip(lower=1); t["pm"] = t.k - t.d; t["wp"] = t.w / t.n
         if mode == "HP":
             t["hill"] = g.hill_time.mean(); t["obj"] = g.objective_kills.mean()
+            # the scoreboard's own per-hill numbers, averaged over the maps that have them (it only started showing them in MW4)
+            t["cont"] = g.contested_hill_time.mean(); t["avgh"] = g.avg_hill_time.mean(); t["kph"] = g.kills_per_hill.mean(); t["dph"] = g.dmg_per_hill.mean()
         if mode == "SND":
             t["fb"] = g.first_bloods.sum(); t["fd"] = g.first_deaths.sum(); t["pl"] = g.bombs_planted.sum()
+            t["df"] = g.bombs_defused.sum(min_count=1)
+            t["kpr"], t["dpr"] = self.per_round(d, "kills"), self.per_round(d, "damage")
         if mode == "OVL":
             t["ovl"] = g.overloads.sum(); t["ck"] = g.carrier_kills.sum(); t["kac"] = g.kills_as_carrier.sum()
         if mode == "HJ":
@@ -165,6 +169,12 @@ class Engine:
             f = fin[fin.index.isin(d.index)]
             t["fin"] = f.groupby("player").fin.mean()
         return t
+
+    @staticmethod
+    def per_round(d: pd.DataFrame, col: str) -> pd.Series:
+        """SnD: a stat over every round played, per player. (A map without that stat leaves its rounds out too.)"""
+        q = d[d[col].notna() & d["rounds"].gt(0)].groupby("player")
+        return q[col].sum() / q["rounds"].sum()
 
     def finishing_frame(self) -> pd.DataFrame:
         if "fin" not in self._cache:

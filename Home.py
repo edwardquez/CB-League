@@ -1,8 +1,41 @@
 """CB League: the app's entry point. It only sets up the sidebar: every page, in groups, so it's clear what's where.
 The Home page itself is pages/0_Home_Page.py. Every page keeps its web address (/Standings, /Film_Room…)."""
+import os
+import sys
+import threading
+from pathlib import Path
+
 import streamlit as st
 
-from cbl.ui import page
+
+def _files(d: Path):
+    """Every file of the app's own code and settings under d, with when it was last changed."""
+    for f in os.scandir(d):
+        if f.is_dir():
+            if f.name != "__pycache__":
+                yield from _files(f)
+        else:
+            x = f.stat()
+            yield f.path, x.st_mtime_ns, x.st_size
+
+
+def _newest_code() -> None:
+    """After an update, start from the new files. Streamlit only notices changed files while someone has the site open; pushed while nobody
+    does, the new pages would run on the old cbl/ still in memory, and stop with an error until the app is rebooted. So each run checks
+    the files (well under a millisecond's work), and when they've changed, forgets the old code and everything it worked out."""
+    here = Path(__file__).resolve().parent
+    now = [x for d in ("cbl", "config", "pages") for x in sorted(_files(here / d))]
+    with vars(sys).setdefault("_cb_lock", threading.Lock()):         # (kept on sys: it has to outlast the modules)
+        if getattr(sys, "_cb_code", None) == now:
+            return
+        for m in [m for m in sys.modules if m.split(".")[0] == "cbl"]:
+            sys.modules.pop(m, None)
+        st.cache_data.clear(); st.cache_resource.clear()
+        sys._cb_code = now
+
+
+_newest_code()
+from cbl.ui import page  # noqa: E402  (after the check above)
 
 P = st.Page
 nav = st.navigation({

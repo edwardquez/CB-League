@@ -1882,6 +1882,7 @@ elif tab == "players":
                     "in": (v.get("thrown_in", 0), str(int(v.get("thrown_in", 0))))}))
             if th_rows:
                 ui.html(h2("Throwing the Spike", right=from_maps(len(ms))) + intro(
+                    "To a Teammate: a teammate had it next, caught or picked up off the floor.",
                     "Left Loose: nobody had it within 8 seconds.",
                     "Gain: how much further along the track the next pick-up was.",
                     "Throw-Ins: throws that scored.")

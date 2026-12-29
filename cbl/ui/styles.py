@@ -14,6 +14,7 @@ from __future__ import annotations
 import json
 import re
 from html import escape
+from math import floor
 from pathlib import Path
 
 import pandas as pd
@@ -727,12 +728,13 @@ def sg(v, d=1) -> str:
 def mmss(v) -> str:
     if v is None or pd.isna(v):
         return "—"
-    v = int(round(v))
+    v = floor(v + .5)
     return f"{v // 60}:{v % 60:02d}"
 
 
 def n0(v) -> str:
-    return "—" if v is None or pd.isna(v) else f"{v:,.0f}"
+    """A whole number, halves up, like the browser rounds them in live.js (Python alone would write 1,132.5 as 1,132 and 1,133.5 as 1,134)."""
+    return "—" if v is None or pd.isna(v) else f"{floor(v + .5):,}"
 
 
 def pct(v) -> str:

@@ -195,12 +195,18 @@ for mo in ["HP", "SND", "OVL", "HJ"]:
         kp = [(ui.sg(m.mar.sum(), 2), "MAR", ui.BLUE), (f"{kd:.2f}", "K/D", ui.INK), (ui.mmss(m.hill_time.mean()), "Hill time per map", ui.INK),
               (f"{m.objective_kills.mean():.1f}", "Objective kills per map", ui.INK)]
         stt = base + [(f"{m.kills.mean():.1f}", "Kills per map"), (ui.n0(m.damage.mean()), "Damage per map"), (ui.n0(m.highest_streak.max()), "Best Streak")]
+        # what the scoreboard shows beyond that, from Modern Warfare 4 on
+        stt += [(f(m[c].mean()), l) for c, l, f in (("contested_hill_time", "Contested per map", ui.mmss), ("avg_hill_time", "Hill time per hill", ui.mmss),
+                                                    ("kills_per_hill", "Kills per hill", lambda v: f"{v:.2f}"), ("dmg_per_hill", "Damage per hill", ui.n0)) if m[c].notna().any()]
         col = ("Hill", "hill_time", ui.mmss)
     elif mo == "SND":
         kp = [(ui.sg(m.mar.sum(), 2), "MAR", ui.BLUE), (f"{kd:.2f}", "K/D", ui.INK), (ui.n0(m.first_bloods.sum()), "First Bloods", ui.INK),
               (ui.sg(m.fbnet.mean(), 2), "First-blood margin per map", ui.INK)]
-        stt = base + [(ui.n0(m.first_deaths.sum()), "First deaths"), (ui.n0(m.bombs_planted.sum()), "Bomb plants"),
-                      (f"{m.kills.mean():.1f}", "Kills per map"), (ui.n0(m.damage.mean()), "Damage per map")]
+        rate = lambda c: e.per_round(m, c).get(who)  # noqa: E731
+        stt = base + [(ui.n0(m.first_deaths.sum()), "First deaths"), (ui.n0(m.bombs_planted.sum()), "Bomb plants")] + \
+            ([(ui.n0(m.bombs_defused.sum()), "Defuses")] if m.bombs_defused.notna().any() else []) + \
+            [(f"{m.kills.mean():.1f}", "Kills per map"), (f"{rate('kills'):.2f}", "Kills per round"), (ui.n0(m.damage.mean()), "Damage per map"),
+             (ui.n0(rate("damage")), "Damage per round")]
         col = ("FB ±", "fbnet", lambda v: ui.sg(v, 0))
     elif mo == "OVL":
         kp = [(ui.sg(m.mar.sum(), 2), "MAR", ui.BLUE), (f"{kd:.2f}", "K/D", ui.INK), (ui.n0(m.overloads.sum()), "Overloads", ui.INK),

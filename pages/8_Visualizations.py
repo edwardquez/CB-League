@@ -124,7 +124,7 @@ def everything(sid) -> list:
     played = [m for m in MN if m in set(e.maps["mode"])]; fin = e.finishing_frame()
     trad("value", "Percentile Rankings", "Playstyle", "MAR Race")
     trad("slaying", "Kills per Map", "K/D in Wins vs Losses", "Consistency · Kills per Map", *(["Finishing · Kills vs Damage"] if not fin.empty else []), "Fight Profile", "Kills vs Deaths")
-    trad("objective", *(n for m, col, n in (("HP", "hill", "Hill Time vs K/D"), ("SND", "fb", "First Bloods vs First Deaths"), ("HJ", "hjp", "Plants vs K/D"), ("OVL", "ovl", "Scoring vs Stopping")) if col in e.standings(m)))
+    trad("objective", *(n for m, col, n in (("HP", "hill", "Hill Time vs K/D"), ("HP", "cont", "Time on the Hill"), ("SND", "fb", "First Bloods vs First Deaths"), ("HJ", "hjp", "Plants vs K/D"), ("OVL", "ovl", "Scoring vs Stopping")) if col in (t_ := e.standings(m)) and t_[col].notna().any()))
     trad("form", "Form by Month", "Who Steps Up"); trad("h2h", "Teammate Chemistry", "Player vs Player")
     for m in played:
         trad("maps", f"{MN[m]} Maps", mode=m)

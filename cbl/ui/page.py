@@ -51,7 +51,8 @@ def _sweeper() -> bool:
     def run():
         while True:
             time.sleep(180); gc.collect()
-    threading.Thread(target=run, daemon=True, name="cb-sweeper").start()
+    if not any(t.name == "cb-sweeper" for t in threading.enumerate()):      # (one's already going after an update: Home.py)
+        threading.Thread(target=run, daemon=True, name="cb-sweeper").start()
     return True
 
 

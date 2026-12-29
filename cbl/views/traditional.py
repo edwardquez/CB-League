@@ -129,6 +129,8 @@ if tab == "value":
               "Objective": []}
     if "hill" in hp:
         groups["Objective"].append(("Hill time / map", hp.hill, ui.mmss))
+        if hp.cont.notna().any():
+            groups["Objective"].append(("Contested / Map", hp.cont, ui.mmss))
     if len(snd):
         groups["Objective"].append(("First-blood margin / map", (snd.fb - snd.fd) / snd.n, lambda v: ui.sg(v, 2)))
     if "ovl" in ovl:
@@ -483,6 +485,18 @@ elif tab == "objective":
                 r[0].update_xaxes(tickvals=tv, ticktext=[ui.mmss(v) for v in tv])
             ui.html(h2(t) + ui.note(sub, 4, 13) + r[1])
             st.plotly_chart(r[0], config=ui.PLOT_CONFIG, width="stretch")
+    if "cont" in hp and hp.cont.notna().any():
+        # everything a player spent on the hill: the time that counted, and the time an enemy stood on it too
+        # (only maps where the scoreboard showed both, so the two are always over the same maps)
+        on = pm[(pm["mode"] == "HP") & pm.contested_hill_time.notna() & pm.hill_time.notna()].groupby("player").agg(
+            hill=("hill_time", "mean"), cont=("contested_hill_time", "mean"), n=("hill_time", "size"))
+        on = on.assign(tot=on.hill + on.cont).sort_values("tot", ascending=False)
+        rows = [(p, [r.hill, r.cont], f"{ui.mmss(r.hill)} <span style='color:{ui.MUTED}'>+ {ui.mmss(r.cont)}</span>",
+                 ui.tip(f"{p} · {ui.one(f'{int(r.n)} maps')}", f"On the hill {ui.mmss(r.tot)} a map", f"{ui.pct(r.cont / r.tot)} of it contested" if r.tot else "", align="l"), FK.SMALL)
+                for p, r in on.iterrows()]
+        with cols[len(defs) % 2]:
+            ui.html(h2("Time on the Hill") + ui.note("Hardpoint · hill time plus contested time, per map", 4, 13)
+                    + FK.stack_rows(rows, ["Hill Time", "Contested: an enemy was on it too, so nobody scored"], {}, name_w=64, right_w=92))
     ui.html(ui.note("Dots are player initials, sized by maps played. Dashed lines are the league average.", 8, 12))
 
 # ============================================================================ FORM & CLUTCH
