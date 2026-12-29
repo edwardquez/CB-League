@@ -25,10 +25,11 @@
     var f = u - i, a = v[i - 1] && !b.cut ? v[i - 1] : b, d = v[i + 2] && !v[i + 2].cut ? v[i + 2] : c;
     return [0, 1].map(function (k) { return .5 * (2 * b[k] + (c[k] - a[k]) * f + (2 * a[k] - 5 * b[k] + 4 * c[k] - d[k]) * f * f + (3 * b[k] - a[k] - 3 * c[k] + d[k]) * f * f * f); });
   }
+  function over(kind) { return kind === "routes" ? [window.innerWidth > 640 ? 28 : 14, 28] : [0, 0]; }          // how far a figure may draw past its frame, sideways and up and down: a route along the very edge has a glow, a dot and a name (a phone has 16px beside it)
   function place(m, w, h) { var b = m.box, s = Math.min(w / (b[2] - b[0]), h / (b[3] - b[1])); return { s: s, x: (w - (b[2] - b[0]) * s) / 2 - b[0] * s, y: (h - (b[3] - b[1]) * s) / 2 - b[1] * s }; }
   function expose(m, w, h, d) {                           // in small steps (work()), so a slow phone doesn't stop while it's drawn
-    var pad = 14, c = sheet((w + pad * 2) * d, (h + pad * 2) * d), g = c.getContext("2d"), q = place(m, w, h), many = m.g.length, dark = C.dark, todo = [];
-    g.setTransform(d, 0, 0, d, pad * d, pad * d); g.lineCap = g.lineJoin = "round"; g.lineWidth = .6;
+    var o = over("routes"), px = o[0], py = o[1], c = sheet((w + px * 2) * d, (h + py * 2) * d), g = c.getContext("2d"), q = place(m, w, h), many = m.g.length, dark = C.dark, todo = [];
+    g.setTransform(d, 0, 0, d, px * d, py * d); g.lineCap = g.lineJoin = "round"; g.lineWidth = .6;
     m.g.forEach(function (x) { x.p.forEach(function (_, j) { todo.push(function () {
       x.run = x.run || []; var tr = x.run[j] = x.run[j] || unpack(x.p[j]);
       g.strokeStyle = tr.s ? C.ink : C.blue; g.globalAlpha = (dark ? .3 : .34) / Math.pow(many, .55);
@@ -45,34 +46,34 @@
     // the glow: the same drawing, small and stretched back, twice
     var L = [[2.5, dark ? .5 : .14], [9, dark ? .5 : .1]], small = L.map(function (l) { var s = sheet(c.width / d / l[0], c.height / d / l[0]), z = s.getContext("2d"); z.imageSmoothingQuality = "high"; z.drawImage(c, 0, 0, s.width, s.height); return s; });
     g.setTransform(1, 0, 0, 1, 0, 0); g.imageSmoothingQuality = "high"; g.globalCompositeOperation = dark ? "lighter" : "source-over"; L.forEach(function (l, i) { g.globalAlpha = l[1]; g.drawImage(small[i], 0, 0, c.width, c.height); });
-    g.setTransform(d, 0, 0, d, pad * d, pad * d); g.globalCompositeOperation = "source-over";
+    g.setTransform(d, 0, 0, d, px * d, py * d); g.globalCompositeOperation = "source-over";
     m.g.forEach(function (x) { x.k.forEach(function (k) { var X = k[1] * q.s + q.x, Y = k[2] * q.s + q.y; g.globalAlpha = .1; dot(g, X, Y, 3, C.rust); g.globalAlpha = many > 2 ? .6 : .85; dot(g, X, Y, .9, C.rust); }); });
     });
-    return { c: c, pad: pad, q: q, todo: todo };
+    return { c: c, q: q, todo: todo };
   }
   function work(z, all) { var t = performance.now(); while (z.todo.length && (all || performance.now() - t < 5)) z.todo.shift()(); return !z.todo.length; }
-  function runners(g, m, q, t, al, big) {
+  function runners(g, m, q, t, al, wide) {
     var x = m.g[0], S = 8, T = 25 + (t * S) % Math.max(30, x.s - 45), names = [];
     x.k.forEach(function (k) { var d = (T - k[0]) / S; if (d < 0 || d > 1.5) return; var X = k[1] * q.s + q.x, Y = k[2] * q.s + q.y; g.globalAlpha = al * (1 - d / 1.5); g.strokeStyle = C.rust; g.lineWidth = 1.4; g.beginPath(); g.arc(X, Y, 3 + d * 15, 0, 7); g.stroke(); dot(g, X, Y, 2.4, C.rust); });
     g.lineCap = "round";
     x.run.forEach(function (tr) {
       var p = at(tr, T); if (!p) return; var c = tr.s ? C.ink : C.blue, X = p[0] * q.s + q.x, Y = p[1] * q.s + q.y, a = X, b = Y; g.strokeStyle = c;
-      for (var i = 1; i <= 20; i++) { var z = at(tr, T - i * .42); if (!z) break; z = [z[0] * q.s + q.x, z[1] * q.s + q.y]; g.globalAlpha = al * Math.pow(1 - i / 21, 1.6); g.lineWidth = (big ? 3 : 2.6) * (1 - i / 28); g.beginPath(); g.moveTo(a, b); g.lineTo(z[0], z[1]); g.stroke(); a = z[0]; b = z[1]; }
+      for (var i = 1; i <= 20; i++) { var z = at(tr, T - i * .42); if (!z) break; z = [z[0] * q.s + q.x, z[1] * q.s + q.y]; g.globalAlpha = al * Math.pow(1 - i / 21, 1.6); g.lineWidth = (wide > 420 ? 3 : 2.6) * (1 - i / 28); g.beginPath(); g.moveTo(a, b); g.lineTo(z[0], z[1]); g.stroke(); a = z[0]; b = z[1]; }
       g.globalAlpha = al * .22; dot(g, X, Y, 9, c); g.globalAlpha = al; dot(g, X, Y, 3.6, c); names.push([tr.p, X, Y, c]);
     });
     g.globalAlpha = al * .95; var used = [];
     names.sort(function (a, b) { return a[1] - b[1]; }).forEach(function (n) {               // (two names in one place: the second goes below, or isn't written)
-      g.font = "600 12px " + FACE; var w = g.measureText(n[0]).width, hit = function (y) { return used.some(function (u) { return Math.abs(u[1] - y) < 13 && n[1] + 10 < u[0] + u[2] && n[1] + 10 + w > u[0]; }); }, y = hit(n[2] - 8) ? n[2] + 10 : n[2] - 8;
-      if (hit(y)) return; used.push([n[1] + 10, y, w]); say(g, n[0], n[1] + 10, y, 600, 12, "left", n[3]);
+      g.font = "600 12px " + FACE; var w = g.measureText(n[0]).width, x = n[1] + 10 + w > wide + over("routes")[0] - 2 ? n[1] - 10 - w : n[1] + 10, hit = function (y) { return used.some(function (u) { return Math.abs(u[1] - y) < 13 && x < u[0] + u[2] && x + w > u[0]; }); }, y = hit(n[2] - 8) ? n[2] + 10 : n[2] - 8;
+      if (hit(y)) return; used.push([x, y, w]); say(g, n[0], x, y, 600, 12, "left", n[3]);          // (on the other side of the dot at the right edge)
     });
     g.globalAlpha = 1;
   }
   function routes(f, g, w, h, t, d) {
-    var R = DATA.routes, TURN = 14, n = R.length, i = calm ? 0 : Math.floor(t / TURN) % n, u = calm ? 9 : t % TURN, key = [w, h, d, css].join(); if (f.key !== key) { f.key = key; f.art = {}; }
+    var R = DATA.routes, TURN = 14, n = R.length, o = over("routes"), i = calm ? 0 : Math.floor(t / TURN) % n, u = calm ? 9 : t % TURN, key = [w, h, d, css, o].join(); if (f.key !== key) { f.key = key; f.art = {}; }
     var part = function (k, all) { return work(f.art[k] || (f.art[k] = expose(R[k], w, h, d)), all); }, art = function (k) { part(k, true); return f.art[k]; };
-    if (!f.t0 && !part(i, calm)) return; var a = art(i), show = function (z, al) { g.globalAlpha = al; g.drawImage(z.c, -z.pad, -z.pad, w + z.pad * 2, h + z.pad * 2); g.globalAlpha = 1; };
+    if (!f.t0 && !part(i, calm)) return; var a = art(i), show = function (z, al) { g.globalAlpha = al; g.drawImage(z.c, -o[0], -o[1], w + o[0] * 2, h + o[1] * 2); g.globalAlpha = 1; };
     if (!f.t0) f.t0 = t + .001; var born = calm ? 1 : ease((t - f.t0) / 1.4), k = n > 1 ? ease(u / 1.5) : 1, was = (i + n - 1) % n; if (t < TURN) k = 1;
-    if (k < 1) show(art(was), 1 - k); show(a, k * born); if (!calm) { if (k < 1) runners(g, R[was], art(was).q, t, 1 - k, w > 420); runners(g, R[i], a.q, t, k * born, w > 420); }
+    if (k < 1) show(art(was), 1 - k); show(a, k * born); if (!calm) { if (k < 1) runners(g, R[was], art(was).q, t, 1 - k, w); runners(g, R[i], a.q, t, k * born, w); }
     if (n > 1 && u > TURN - 5) part((i + 1) % n);                                  // (the next one is drawn before it's needed)
     var m = R[u > .7 || t < TURN ? i : was]; put(f, ".cbh-cap", (m.of > m.g.length ? "Routes From " + m.g.length + " Games on " : "Every Route on ") + m.n);
     return true;
@@ -165,8 +166,8 @@
   function draw(f, now) {
     if (!DATA[f.kind] || DATA[f.kind].length === 0) return;
     var w = f.el.clientWidth, h = f.el.clientHeight; if (w < 20 || h < 20) return;
-    var d = Math.min(2.5, window.devicePixelRatio || 1), c = f.c; if (c.width !== Math.round(w * d) || c.height !== Math.round(h * d)) { c.width = Math.round(w * d); c.height = Math.round(h * d); f.last = null; }
-    var g = c.getContext("2d"); g.setTransform(d, 0, 0, d, 0, 0); if (!OWN[f.kind]) g.clearRect(0, 0, w, h);
+    var d = Math.min(2.5, window.devicePixelRatio || 1), c = f.c, o = over(f.kind), W = Math.round((w + o[0] * 2) * d), H = Math.round((h + o[1] * 2) * d); if (c.width !== W || c.height !== H) { c.width = W; c.height = H; f.last = null; if (o[0]) c.style.cssText = "inset:" + -o[1] + "px " + -o[0] + "px;width:calc(100% + " + o[0] * 2 + "px);height:calc(100% + " + o[1] * 2 + "px);pointer-events:none"; }
+    var g = c.getContext("2d"); g.setTransform(d, 0, 0, d, o[0] * d, o[1] * d); if (!OWN[f.kind]) g.clearRect(-o[0], -o[1], w + o[0] * 2, h + o[1] * 2);
     if (T0[f.kind] === undefined) T0[f.kind] = now; KIND[f.kind](f, g, w, h, (now - T0[f.kind]) / 1000, d); f.done = true;
   }
   function tick(now) {
