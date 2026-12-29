@@ -18,7 +18,7 @@ PAL = escape(json.dumps({**{k: ui.pal()[k] for k in ("ink", "blue", "steel", "sl
                          "map": {k: getattr(CM.M, k) for k in ("floor", "inner", "line", "solid", "wall", "edge", "a", "b")}}, separators=(",", ":")), quote=True)
 ui.html(f"""<style>
 .cbh-f {{ position:relative; }} .cbh-f canvas {{ position:absolute; inset:0; width:100%; height:100%; display:block; }}
-.cbh-top {{ display:grid; grid-template-columns:minmax(0,1fr) minmax(0,478px); align-items:center; column-gap:20px; padding:40px 0 44px; }}
+.cbh-top {{ display:grid; grid-template-columns:minmax(0,1fr) minmax(0,478px); align-items:center; column-gap:20px; padding:8px 0 38px; }}
 .cbh-top .cb-h1 {{ font-size:78px !important; letter-spacing:-2px !important; margin:6px 0 0 -4px !important; white-space:nowrap; }}
 .cbh-top .cbh-f {{ height:284px; }} .cbh-cap {{ position:absolute; right:0; bottom:-22px; font-size:12.5px; color:{ui.MUTED}; white-space:nowrap; }} .cbh-cap:empty {{ display:none; }}
 .cbh-lead {{ grid-template-columns:repeat(4, minmax(0,1fr)); }}
@@ -39,7 +39,7 @@ ui.html(f"""<style>
 @media (max-width:1150px) {{ .cbh-top {{ grid-template-columns:minmax(0,1fr) minmax(0,1.3fr); }} .cbh-top .cb-h1 {{ font-size:58px !important; }} .cbh-top .cbh-f {{ height:240px; }} .cbh-cards > div {{ flex-direction:column; }} }}
 @media (max-width:1040px) {{ .cbh-go {{ grid-template-columns:repeat(2, minmax(0,1fr)); }} }}
 @media (max-width:900px) {{ .cbh-lead {{ grid-template-columns:repeat(2, minmax(0,1fr)); }} .cbh-top .cb-h1 {{ font-size:48px !important; letter-spacing:-1.2px !important; }} }}
-@media (max-width:640px) {{ .cbh-top {{ display:block; padding:4px 0 42px; }} .cbh-top .cb-h1 {{ font-size:54px !important; letter-spacing:-1.2px !important; margin-left:-2px !important; }} .cbh-top .cbh-f {{ height:216px; margin-top:26px; }}
+@media (max-width:640px) {{ .cbh-top {{ display:block; padding:0 0 38px; }} .cbh-top .cb-h1 {{ font-size:46px !important; letter-spacing:-1.2px !important; margin-left:-2px !important; }} .cbh-top .cbh-f {{ height:168px; margin-top:18px; }}
   .cbh-go {{ grid-template-columns:repeat(2, minmax(0,1fr)); gap:12px; }} .cbh-go .pc {{ padding:12px 11px 10px; }} .cbh-go .cbh-f {{ height:128px; }} .cbh-go .nm {{ padding:10px 11px 11px; font-size:13.5px; }}
   .cbh-r3 {{ grid-template-columns:minmax(0,1fr); }} .cbh-r3 > div {{ position:relative; padding:14px 0; border-bottom:1px solid {ui.RULE}; }} .cbh-r3 .v {{ position:absolute; right:0; top:50%; transform:translateY(-50%); font-size:30px; }} .cbh-r3 .l {{ margin:0; }} .cbh-r3 b {{ margin-top:4px; }}
   .cbh-seas .cbh-f {{ height:206px; }} .cbh-cards {{ gap:0 16px; }} .cbh-cards > div {{ display:block; font-size:14px; }} .cbh-cards > div > span {{ display:block; }} .cbh-cards u {{ display:none; }} .cbh-cards .nb {{ display:block; }} }}

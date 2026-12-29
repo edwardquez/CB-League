@@ -297,6 +297,8 @@ input::placeholder, textarea::placeholder {{ color: {c['muted']} !important; -we
 [data-testid="stNumberInputContainer"] button:hover {{ background: {c['navon']}; }}
 [data-testid="stSelectboxVirtualDropdown"], [data-testid="stSelectboxVirtualDropdown"] > div {{ background: {c['panel']} !important; }}
 [data-testid="stSelectboxVirtualDropdown"] {{ border-color: {c['rule']} !important; box-shadow: 0 4px 16px rgba(0,0,0,.16) !important; }}
+/* an open list is as wide as its box, or wider when an entry needs it (Streamlit cuts the entry off instead) */
+[data-testid="stSelectboxVirtualDropdown"] {{ width: max-content !important; min-width: var(--trigger-width, 0px); max-width: min(520px, calc(100vw - 16px)) !important; }}
 [data-baseweb="popover"] > div, [data-baseweb="popover"] ul, [data-baseweb="menu"], [role="listbox"] {{ background: {c['panel']} !important; }}
 [data-baseweb="popover"] li, [role="option"] {{ color: {c['ink']} !important; background: {c['panel']}; }}
 [data-baseweb="popover"] li:hover, [role="option"][aria-selected="true"], [role="option"]:hover {{ background: {c['navon']} !important; }}

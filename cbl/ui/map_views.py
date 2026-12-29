@@ -10,6 +10,7 @@ for good and bad; the app's blue ramp for how much of something.
 from __future__ import annotations
 
 import math
+import re
 import statistics
 from collections import Counter, defaultdict
 
@@ -303,11 +304,12 @@ def flip_filters(FL: list[dict], key: str, hp: bool) -> tuple[list[dict], dict]:
              ("why", ["Any"] + [str(c) for c in CAUSES if why[c]], lambda o: "Any Cause" if o == "Any" else f"{CAUSES[None if o == 'None' else o]} ({why[None if o == 'None' else o]})")]
     if hp and how:
         lists.append(("how", ["Any"] + [o for o, g in (("Good", True), ("Backfired", False)) if how[g]], lambda o: "Any Result" if o == "Any" else f"{o} ({how[o == 'Good']})"))
-    ui.html(f"<style>@media (max-width: 640px) {{ .st-key-{K._slug(key)} [data-testid='stHorizontalBlock'] {{ flex-wrap:wrap !important; gap:8px !important; }}"
-            f" .st-key-{K._slug(key)} [data-testid='stHorizontalBlock'] > [data-testid='stColumn'] {{ min-width:0 !important; width:auto !important; flex:1 1 calc(50% - 8px) !important; }} }}</style>")
+    ui.html(f"<style>@media (max-width: 1290px) {{ .st-key-{K._slug(key)} [data-testid='stHorizontalBlock'] {{ flex-wrap:wrap !important; gap:8px !important; }}"
+            f" .st-key-{K._slug(key)} [data-testid='stHorizontalBlock'] > [data-testid='stColumn'] {{ min-width:0 !important; width:auto !important; flex:1 1 calc(50% - 8px) !important; }}"
+            f" .st-key-{K._slug(key)} [data-testid='stColumn']:nth-child(3):not(:last-child) {{ flex-basis:calc(58% - 8px) !important; }} .st-key-{K._slug(key)} [data-testid='stColumn']:nth-child(4) {{ flex-basis:calc(42% - 8px) !important; }} }}</style>")
     got = {}
     with st.container(key=K._slug(key)):
-        for c, (k, opts, fmt) in zip(st.columns(len(lists), gap="small"), lists):
+        for c, (k, opts, fmt) in zip(st.columns([1.45 if k == "why" else 1 for k, _, _ in lists], gap="small"), lists):          # (the causes are the long ones)
             if st.session_state.get(f"{key}_{k}") not in opts:             # (a hill or a team without that player's changes)
                 st.session_state[f"{key}_{k}"] = "Any"
             o = c.selectbox({"kind": "What sort", "who": "Moved by", "why": "What moved it", "how": "How it went"}[k], opts, key=f"{key}_{k}", format_func=fmt, label_visibility="collapsed")
@@ -453,7 +455,7 @@ def spawn_replay(FL, w_, key) -> None:
 
     def name(o):
         f = at[o]; x = F.flip_words(f, areas)
-        return " · ".join(q for q in (w_["label"](f) if many_ else "", f"{ui.mmss(f['t'])}  {x['what']}", x["kind"], f"by {f['by']}" if f["by"] else "no clear cause") if q)
+        return " · ".join(q for q in (re.sub(r"^Series (\d+) · Map ", r"S\1 M", w_["label"](f)) if many_ else "", f"{ui.mmss(f['t'])}  {x['what']}", x["kind"], f"by {f['by']}" if f["by"] else "") if q)          # (short, for a phone)
     ui.html("<div style='height:8px'></div>")
     f = at[picker(ids, key, "Spawn change", name)]
     m = w_["game"][f["id"]]; sc = F.flip_scene(m, f)

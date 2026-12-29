@@ -249,14 +249,14 @@
   // goes in beside the plain one, which steps aside, and starts over when its numbers change
   // one figure at a time (film_kit.py's deck): the arrows, and the list folding back up after a pick
   D.addEventListener("click", function (e) {
-    var t = e.target && e.target.closest ? e.target : null, k = t && t.closest(".cb-dk");
+    var t = e.target && e.target.closest ? e.target : null, k = t && t.closest(".cb-deck");
     if (!k) return;
     var b = t.closest("[data-cbstep]"), R = Array.prototype.slice.call(k.querySelectorAll("input[data-i]")), fold = k.querySelector("details");
     if (b && R.length) {
       var at = R.findIndex(function (r) { return r.checked; });
       R[((at < 0 ? 0 : at) + Number(b.getAttribute("data-cbstep")) + R.length) % R.length].checked = true;
       if (fold) fold.open = false;
-    } else if (e.detail > 0 && t.closest(".cb-dk-l label")) {
+    } else if (e.detail > 0 && t.closest(".cb-deck-l label")) {
       setTimeout(function () {
         if (fold) fold.open = false;
         if (k.getBoundingClientRect().top < 0) k.scrollIntoView({ block: "start", behavior: calm ? "auto" : "smooth" });
@@ -264,7 +264,7 @@
     }
   });
   function scan() {
-    D.querySelectorAll(".cb-dk, .gf").forEach(function (k) {          // a different list (a filter): from its first again
+    D.querySelectorAll(".cb-deck, .gf").forEach(function (k) {          // a different list (a filter): from its first again
       var now = k.getAttribute("data-cbd");
       if (k.__cbSig !== undefined && k.__cbSig !== now) k.querySelectorAll("input[data-i], .gf input").forEach(function (r) { r.checked = false; });
       k.__cbSig = now;

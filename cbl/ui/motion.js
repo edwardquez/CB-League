@@ -24,31 +24,45 @@
     var b = a && !(e.ctrlKey || e.metaKey || e.shiftKey) && (g ? D.querySelectorAll(".st-key-" + g + " button")[+a.getAttribute("data-n")] : D.querySelector(".st-key-" + a.className.split(" ").pop() + " button, .st-key-" + a.className.split(" ").pop() + " a"));
     if (b) { e.preventDefault(); b.click(); }
   }, true);
-  // a strip of games (the Film Room's): it goes round by itself, slows to a stop under a pointer, and follows a drag or a swipe. It is one animation the
-  // browser runs away from the page's own work, so nothing here happens while it just moves. With "reduce motion" on it stays a strip to scroll.
+  // a strip of games (the Film Room's): it goes round by itself, slows to a stop under a pointer, and follows a drag or a swipe. At full speed it is one
+  // animation the browser runs away from the page's own work, so nothing here happens while it just moves. For anything else (slowing, standing, a drag) the
+  // page takes it over and places it itself: a browser that is told to slow its own animation to nothing can show it where it was seconds ago.
+  // With "reduce motion" on it stays a strip to scroll.
   var calm = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches, PACE = 26;      // pixels a second
   function belt(w) {
     var s = w.firstElementChild, c = s && s.firstElementChild;
     if (!c || w.__belt || !s.animate) return;
     if (c.offsetWidth < w.clientWidth + 40) return;                                 // (a few games that fit stand still; looked at again as the page changes)
     w.__belt = true; w.scrollLeft = 0; w.classList.add("go");
-    var len = c.offsetWidth, a = s.animate([{ transform: "translate3d(0,0,0)" }, { transform: "translate3d(-50%,0,0)" }], { duration: len / PACE * 1000, iterations: Infinity });
-    a.currentTime = len / PACE * 1e6;                            // (room to be pulled back past the start)
-    var over = false, held = false, inside = false, seen = true, want = 1, ramp = 0, back = 0, drag = null;
-    function px(d) { a.currentTime = Math.max(0, a.currentTime + d / c.offsetWidth * len / PACE * 1000); }
-    function step() { var r = a.playbackRate, n = r + (want - r) * .16; if (Math.abs(want - n) < .02) n = want; a.playbackRate = n; ramp = n === want ? 0 : requestAnimationFrame(step); }
-    function set() { want = over || held || inside ? 0 : 1; if (!seen) a.pause(); else if (a.playState !== "running") a.play(); if (!ramp) ramp = requestAnimationFrame(step); }
+    var a = null, x = 0, v = 1, last = 0, loop = 0, over = false, held = false, inside = false, seen = true, want = 1, back = 0, drag = null, fling = false;       // (x: how far along, in pixels. v: how fast, 1 is full speed)
+    function put(to) { var n = c.offsetWidth || 1; x = ((to % n) + n) % n; s.style.transform = "translate3d(" + -x + "px,0,0)"; }
+    function glide() { var n = c.offsetWidth, ms = n / PACE * 1000; a = s.animate([{ transform: "translate3d(0,0,0)" }, { transform: "translate3d(-50%,0,0)" }], { duration: ms, iterations: Infinity }); a.currentTime = x / n * ms; }
+    function take() { if (!a) return; var ms = a.effect.getTiming().duration, k = ((a.currentTime || 0) % ms) / ms; put(k * c.offsetWidth); a.cancel(); a = null; }
+    function go() { if (!loop) { last = performance.now(); loop = requestAnimationFrame(step); } }
+    function px(d) { take(); put(x + d); if (v) go(); }
+    function step(now) {
+      var dt = Math.max(0, Math.min(50, now - last)); last = now; loop = 0;
+      v += (want - v) * (1 - Math.pow(.84, dt / 16.7)); if (Math.abs(want - v) < .02) v = want;
+      put(x + v * PACE * dt / 1000);
+      if (v !== want || fling) loop = requestAnimationFrame(step); else if (v) glide();
+    }
+    function set() {
+      want = over || held || inside ? 0 : 1;
+      if (!seen) { take(); cancelAnimationFrame(loop); loop = 0; return; }
+      if (loop || (a ? want : v === want && !want)) return;                          // (on its way already, or as it should be)
+      take(); go();
+    }
     w.addEventListener("pointerenter", function (e) { if (e.pointerType === "mouse") { over = true; set(); } });
     w.addEventListener("pointerleave", function (e) { if (e.pointerType === "mouse") { over = false; set(); } });
     w.addEventListener("focusin", function (e) {                                     // the keyboard: stop, and bring the game it's on into sight
       var g = e.target.closest("a"); if (!g || !g.matches(":focus-visible")) return;
-      inside = true; set(); w.scrollLeft = 0;
+      inside = true; set(); take(); w.scrollLeft = 0;
       var l = g.getBoundingClientRect().left - w.getBoundingClientRect().left, max = w.clientWidth - g.offsetWidth - 30;
       if (l < 30) px(l - 30); else if (l > max) px(l - max);
     });
     w.addEventListener("focusout", function () { inside = false; w.scrollLeft = 0; set(); });
     w.addEventListener("scroll", function () { if (w.scrollLeft) w.scrollLeft = 0; });
-    w.addEventListener("pointerdown", function (e) { if (e.button) return; clearTimeout(back); cancelAnimationFrame(w.__fly); held = true; w.__pulled = false; drag = { x: e.clientX, x0: e.clientX, t: e.timeStamp, v: 0, id: e.pointerId }; set(); });
+    w.addEventListener("pointerdown", function (e) { if (e.button) return; clearTimeout(back); cancelAnimationFrame(w.__fly); fling = false; held = true; w.__pulled = false; drag = { x: e.clientX, x0: e.clientX, t: e.timeStamp, v: 0, id: e.pointerId }; set(); });
     w.addEventListener("pointermove", function (e) {
       if (!drag || e.pointerId !== drag.id) return;
       if (!w.__pulled) { if (Math.abs(e.clientX - drag.x0) < 7) return; w.__pulled = true; drag.x = e.clientX; try { w.setPointerCapture(drag.id); } catch (err) {} }
@@ -56,8 +70,8 @@
     });
     function up(e) {
       if (!drag || e.pointerId !== drag.id) return;
-      var v = w.__pulled && e.type === "pointerup" && e.timeStamp - drag.t < 80 ? drag.v : 0, t = performance.now(), touch = e.pointerType !== "mouse"; drag = null;
-      (function fly(n) { if (Math.abs(v) < .03 || drag) return; px(v * Math.min(40, n - t)); v *= Math.pow(.996, n - t); t = n; w.__fly = requestAnimationFrame(fly); })(t);
+      var f = w.__pulled && e.type === "pointerup" && e.timeStamp - drag.t < 80 ? drag.v : 0, t = performance.now(), touch = e.pointerType !== "mouse"; drag = null;
+      (function fly(n) { fling = Math.abs(f) >= .03 && !drag; if (!fling) return; px(f * Math.max(0, Math.min(40, n - t))); f *= Math.pow(.996, Math.max(0, n - t)); t = n; w.__fly = requestAnimationFrame(fly); })(t);
       setTimeout(function () { w.__pulled = false; }, 40);
       back = setTimeout(function () { held = false; set(); }, touch ? 1100 : 60);
     }

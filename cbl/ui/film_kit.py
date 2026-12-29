@@ -227,28 +227,28 @@ def deck(items: list[tuple], key: str, sig: str = "") -> str:
     on the page is worked out again (cbl/ui/live.js runs the arrows, and folds the list back up after a pick).
     sig: changes when the list is a different one (a filter), so it starts from its first again."""
     n = len(items)
-    css = (f"<style>.cb-dk {{ background:{ui.GLASS}; border:1px solid {ui.RULE2}; padding:14px 16px 16px; margin-top:14px; }} .cb-dk-h {{ display:grid; grid-template-columns:44px minmax(0,1fr) 44px; gap:8px; align-items:start; }}"
-           f" .cb-dk-h > button {{ height:46px; padding:0; border:1px solid {ui.RULE2}; border-radius:2px; background:transparent; color:{ui.INK}; cursor:pointer; display:flex; align-items:center; justify-content:center; }}"
-           f" .cb-dk-h > button::before {{ content:''; width:8px; height:8px; border-left:2px solid {ui.INK}; border-bottom:2px solid {ui.INK}; transform:translateX(2px) rotate(45deg); }} .cb-dk-h > button:last-child::before {{ transform:translateX(-2px) rotate(-135deg); }}"
-           f" .cb-dk-h > button:hover, .cb-dk details > summary:hover {{ border-color:{ui.INK}; }} .cb-dk-h > button:focus-visible, .cb-dk details > summary:focus-visible {{ outline:2px solid {ui.INK}; outline-offset:1px; }}"
-           f" .cb-dk details {{ min-width:0; }} .cb-dk details > summary {{ list-style:none; cursor:pointer; min-height:46px; box-sizing:border-box; border:1px solid {ui.RULE2}; border-radius:2px; padding:8px 14px; display:flex; align-items:center; gap:12px; }}"
-           " .cb-dk summary::-webkit-details-marker { display:none; }"
-           f" .cb-dk summary::after {{ content:''; flex:none; width:7px; height:7px; border-right:2px solid {ui.MUTED}; border-bottom:2px solid {ui.MUTED}; transform:translateY(-2px) rotate(45deg); transition:transform .2s; }} .cb-dk details[open] > summary::after {{ transform:translateY(2px) rotate(-135deg); }}"
-           f" .cb-dk .s {{ display:none; flex:1; min-width:0; justify-content:space-between; align-items:baseline; gap:4px 14px; font-size:16.5px; line-height:1.3; }} .cb-dk .s b {{ font-weight:600; }} .cb-dk .s span {{ flex:none; font-size:13px; color:{ui.MUTED}; font-variant-numeric:tabular-nums; }}"
-           f" .cb-dk-l {{ display:grid; grid-template-columns:repeat(auto-fill, minmax(min(100%, 270px), 1fr)); column-gap:26px; padding:8px 2px 6px; max-height:402px; overflow-y:auto; }}"
-           f" .cb-dk-l label {{ position:relative; display:flex; justify-content:space-between; align-items:baseline; gap:12px; padding:9px 10px; border-bottom:1px solid {ui.RULE}; cursor:pointer; font-size:14.5px; line-height:1.3; }} .cb-dk-l label:hover {{ background:color-mix(in srgb, {ui.INK} 5%, transparent); }}"
-           f" .cb-dk-l label b {{ font-weight:500; min-width:0; }} .cb-dk-l label span {{ flex:none; max-width:46%; text-align:right; font-size:12.5px; color:{ui.MUTED}; }}"
-           f" .cb-dk-l input {{ position:absolute; left:0; top:0; width:1px; height:1px; margin:0; opacity:0; pointer-events:none; }} .cb-dk-l label:has(input:focus-visible) {{ outline:2px solid {ui.INK}; outline-offset:-2px; }}"
-           " .cb-dk-p .cb-gx { animation:none !important; } .cb-dk-p { display:none; margin-top:12px; } .cb-dk-p > .d { display:flex; justify-content:space-between; align-items:baseline; gap:4px 18px; flex-wrap:wrap; font-size:14.5px; line-height:1.4; margin-bottom:10px; }"
-           + "".join(f" .cb-dk:has(input[data-i='{i}']:checked) {t}{f', .cb-dk:not(:has(input:checked)) {t}' if not i else ''} {{ {d} }}" for i in range(n)
+    css = (f"<style>.cb-deck {{ background:{ui.GLASS}; border:1px solid {ui.RULE2}; padding:14px 16px 16px; margin-top:14px; }} .cb-deck-h {{ display:grid; grid-template-columns:44px minmax(0,1fr) 44px; gap:8px; align-items:start; }}"
+           f" .cb-deck-h > button {{ height:46px; padding:0; border:1px solid {ui.RULE2}; border-radius:2px; background:transparent; color:{ui.INK}; cursor:pointer; display:flex; align-items:center; justify-content:center; }}"
+           f" .cb-deck-h > button::before {{ content:''; width:8px; height:8px; border-left:2px solid {ui.INK}; border-bottom:2px solid {ui.INK}; transform:translateX(2px) rotate(45deg); }} .cb-deck-h > button:last-child::before {{ transform:translateX(-2px) rotate(-135deg); }}"
+           f" .cb-deck-h > button:hover, .cb-deck details > summary:hover {{ border-color:{ui.INK}; }} .cb-deck-h > button:focus-visible, .cb-deck details > summary:focus-visible {{ outline:2px solid {ui.INK}; outline-offset:1px; }}"
+           f" .cb-deck details {{ min-width:0; }} .cb-deck details > summary {{ list-style:none; cursor:pointer; min-height:46px; box-sizing:border-box; border:1px solid {ui.RULE2}; border-radius:2px; padding:8px 14px; display:flex; align-items:center; gap:12px; }}"
+           " .cb-deck summary::-webkit-details-marker { display:none; }"
+           f" .cb-deck summary::after {{ content:''; flex:none; width:7px; height:7px; border-right:2px solid {ui.MUTED}; border-bottom:2px solid {ui.MUTED}; transform:translateY(-2px) rotate(45deg); transition:transform .2s; }} .cb-deck details[open] > summary::after {{ transform:translateY(2px) rotate(-135deg); }}"
+           f" .cb-deck .s {{ display:none; flex:1; min-width:0; justify-content:space-between; align-items:baseline; gap:4px 14px; font-size:16.5px; line-height:1.3; }} .cb-deck .s b {{ font-weight:600; }} .cb-deck .s span {{ flex:none; font-size:13px; color:{ui.MUTED}; font-variant-numeric:tabular-nums; }}"
+           f" .cb-deck-l {{ display:grid; grid-template-columns:repeat(auto-fill, minmax(min(100%, 270px), 1fr)); column-gap:26px; padding:8px 2px 6px; max-height:402px; overflow-y:auto; }}"
+           f" .cb-deck-l label {{ position:relative; display:flex; justify-content:space-between; align-items:baseline; gap:12px; padding:9px 10px; border-bottom:1px solid {ui.RULE}; cursor:pointer; font-size:14.5px; line-height:1.3; }} .cb-deck-l label:hover {{ background:color-mix(in srgb, {ui.INK} 5%, transparent); }}"
+           f" .cb-deck-l label b {{ font-weight:500; min-width:0; }} .cb-deck-l label span {{ flex:none; max-width:46%; text-align:right; font-size:12.5px; color:{ui.MUTED}; }}"
+           f" .cb-deck-l input {{ position:absolute; left:0; top:0; width:1px; height:1px; margin:0; opacity:0; pointer-events:none; }} .cb-deck-l label:has(input:focus-visible) {{ outline:2px solid {ui.INK}; outline-offset:-2px; }}"
+           " .cb-deck-p .cb-gx { animation:none !important; } .cb-deck-p { display:none; margin-top:12px; } .cb-deck-p > .d { display:flex; justify-content:space-between; align-items:baseline; gap:4px 18px; flex-wrap:wrap; font-size:14.5px; line-height:1.4; margin-bottom:10px; }"
+           + "".join(f" .cb-deck:has(input[data-i='{i}']:checked) {t}{f', .cb-deck:not(:has(input:checked)) {t}' if not i else ''} {{ {d} }}" for i in range(n)
                      for t, d in ((f".s{i}", "display:flex;"), (f".p{i}", "display:block;"), (f".l{i}", f"background:{ui.pal()['navon']}; box-shadow:inset 3px 0 0 {ui.INK};")))
-           + " @media (max-width: 640px) { .cb-dk { padding:10px 8px 12px; } .cb-dk-h { grid-template-columns:38px minmax(0,1fr) 38px; gap:6px; } .cb-dk details > summary { padding:7px 10px; } .cb-dk .s { display:none; flex-wrap:wrap; font-size:15px; gap:0 10px; } .cb-dk-l { max-height:340px; } }</style>")
+           + " @media (max-width: 640px) { .cb-deck { padding:10px 8px 12px; } .cb-deck-h { grid-template-columns:38px minmax(0,1fr) 38px; gap:6px; } .cb-deck details > summary { padding:7px 10px; } .cb-deck .s { display:none; flex-wrap:wrap; font-size:15px; gap:0 10px; } .cb-deck-l { max-height:340px; } }</style>")
     heads = "".join(f"<span class='s s{i}'><b>{t}</b><span>{i + 1} of {n}</span></span>" for i, (t, *_) in enumerate(items))
     rows = "".join(f"<label class='l{i}'><input type='radio' name='{key}' data-i='{i}'><b>{t}</b><span>{w}</span></label>" for i, (t, w, *_) in enumerate(items))
-    figs = "".join(f"<div class='cb-dk-p p{i}'><div class='d'>{d}</div>{h}</div>" for i, (_, _, d, h) in enumerate(items))
+    figs = "".join(f"<div class='cb-deck-p p{i}'><div class='d'>{d}</div>{h}</div>" for i, (_, _, d, h) in enumerate(items))
     off = "" if n > 1 else " style='visibility:hidden'"
-    return (css + f"<div class='cb-dk' data-nocu data-cbd='{_plain(sig)}'><div class='cb-dk-h'><button type='button' data-cbstep='-1' aria-label='The one before'{off}></button>"
-            f"<details><summary>{heads}</summary><div class='cb-dk-l'>{rows}</div></details><button type='button' data-cbstep='1' aria-label='The next one'{off}></button></div>{figs}</div>")
+    return (css + f"<div class='cb-deck' data-nocu data-cbd='{_plain(sig)}'><div class='cb-deck-h'><button type='button' data-cbstep='-1' aria-label='The one before'{off}></button>"
+            f"<details><summary>{heads}</summary><div class='cb-deck-l'>{rows}</div></details><button type='button' data-cbstep='1' aria-label='The next one'{off}></button></div>{figs}</div>")
 
 
 def sides(figure: str, key: str, names: tuple) -> str:

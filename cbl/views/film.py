@@ -2417,7 +2417,7 @@ elif tab == "scout":
                 if games_:
                     MODE_ORDER = {"HP": 0, "SND": 1, "HJ": 2}
                     gopts = sorted(games_, key=lambda k: (MODE_ORDER.get(k.split("|")[0], 9), -len(games_[k]), k.split("|")[1]))   # grouped by mode
-                    cols_ = head("Where They Play", 2, widths=[1.9, 1, 1.9])
+                    cols_ = head("Where They Play", 2, widths=[1.75, 1.1, 1.95])
                     with cols_[1]:
                         gk_ = st.selectbox("Map", gopts, key=f"fr_scout_map_{who}_{mo}", label_visibility="collapsed",
                                            format_func=lambda k: (k.split("|")[1] if mo else f"{SHORT[k.split('|')[0]]} · {k.split('|')[1]} ({plural(len(games_[k]), 'game')})"))
