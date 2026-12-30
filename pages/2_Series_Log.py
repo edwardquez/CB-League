@@ -89,7 +89,7 @@ on_bg = f"color-mix(in srgb, {ui.INK} 8%, transparent)"
 ui.html(f"""<style>
 /* a figure with a button laid over all of it */
 [class*="st-key-slk_"], [class*="st-key-slp_"] {{ position:relative; gap:0 !important; height:100%; }}
-[class*="st-key-slk_"] [data-testid="stElementContainer"]:has([data-testid="stButton"]), [class*="st-key-slp_"] [data-testid="stElementContainer"]:has([data-testid="stButton"]) {{ position:absolute; inset:0; z-index:3; margin:0 !important; height:100%; }}
+[class*="st-key-slk_"] [data-testid="stElementContainer"]:has([data-testid="stButton"]), [class*="st-key-slp_"] [data-testid="stElementContainer"]:has([data-testid="stButton"]) {{ position:absolute; inset:0; z-index:3; margin:0 !important; width:100% !important; height:100%; }}
 [class*="st-key-slk_"] [data-testid="stButton"], [class*="st-key-slk_"] button, [class*="st-key-slp_"] [data-testid="stButton"], [class*="st-key-slp_"] button {{ width:100%; height:100%; opacity:1; }}
 [class*="st-key-slk_"] button, [class*="st-key-slp_"] button {{ opacity:0; cursor:pointer; }}
 .st-key-sl_glance [data-testid="stHorizontalBlock"], .st-key-sl_people [data-testid="stHorizontalBlock"] {{ gap:0 !important; }}

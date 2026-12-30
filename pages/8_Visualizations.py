@@ -61,7 +61,7 @@ if not S.get("_vn_in"):
     ui.screen("vn", "cards")
     st.html(f"""<style>
 [class*="st-key-vn_pick_"] {{ position: relative; gap: 0 !important; height: 100%; }}
-[class*="st-key-vn_pick_"] [data-testid="stElementContainer"]:has([data-testid="stButton"]) {{ position: absolute; inset: 0; z-index: 3; margin: 0 !important; height: 100%; }}
+[class*="st-key-vn_pick_"] [data-testid="stElementContainer"]:has([data-testid="stButton"]) {{ position: absolute; inset: 0; z-index: 3; margin: 0 !important; width: 100% !important; height: 100%; }}
 [class*="st-key-vn_pick_"] [data-testid="stButton"], [class*="st-key-vn_pick_"] [data-testid="stButton"] button {{ width: 100%; height: 100%; }}
 [class*="st-key-vn_pick_"] [data-testid="stButton"] button {{ opacity: 0; cursor: pointer; }}
 .vn-c {{ background: {ui.PANEL}; border: 1px solid {ui.RULE}; transition: border-color .2s, transform .2s; }}

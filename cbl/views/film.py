@@ -1619,7 +1619,7 @@ def headlines(ms):
     if heads:
         ui.html(("" if VIEW else h2("Headlines", right=from_maps(len(ms), small=len(ms) < SMALL), top=30))
                 + f"""<style>[class*="st-key-frhl_"] {{ position: relative; gap: 0 !important; height: 100%; }}
-[class*="st-key-frhl_"] [data-testid="stElementContainer"]:has([data-testid="stButton"]) {{ position: absolute; inset: 0; z-index: 3; margin: 0 !important; height: 100%; }}
+[class*="st-key-frhl_"] [data-testid="stElementContainer"]:has([data-testid="stButton"]) {{ position: absolute; inset: 0; z-index: 3; margin: 0 !important; width: 100% !important; height: 100%; }}
 [class*="st-key-frhl_"] [data-testid="stButton"], [class*="st-key-frhl_"] [data-testid="stButton"] button {{ width: 100%; height: 100%; }}
 [class*="st-key-frhl_"] [data-testid="stButton"] button {{ opacity: 0; cursor: pointer; }}
 [class*="st-key-frhl_"] .fr-hl .cbn {{ transition: opacity .2s; }}
