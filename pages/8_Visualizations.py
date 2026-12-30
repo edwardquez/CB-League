@@ -27,6 +27,8 @@ if "season" in qp:
     del st.query_params["season"]
 if any(k in qp for k in ("scout", "h2h", "onmap")) or qp.get("view") == "advanced":       # (the Film Room part reads the first three)
     S["_vn_in"] = True; S["_kept_vn_half"] = "adv"; S.pop("vn_half", None)
+if to_ := {"maps": "maps", "value": "value", "objective": "objective", "teammates": "h2h"}.get(qp.get("view")):       # (maps: Maps & Modes' old address; the others: the Players page's links)
+    S["_vn_in"] = True; S["_kept_vn_half"] = "trad"; S["_kept_vn_trad"] = to_; S.pop("vn_half", None); S.pop("vn_trad", None)
 if "view" in qp:
     del st.query_params["view"]
 
@@ -140,6 +142,8 @@ def everything(sid) -> list:
                     out.append(find.entry(v, f"Advanced › {at}" + (f" › {deep}" if deep and deep != v else ""), f"x:{key}|{g}|{v}", {"half": "adv", "tab": tab, "view": (g, v), "modes": fit, **to}, words=words))
         whole = [(v, v, m_) for g, v, m_ in K.FILM_VIEWS if v in WHOLE]
         adv("players", whole + [x for x in K.FILM_VIEWS if x[1] not in WHOLE], "fr_lbx_*", "Tendencies")
+        if "SND" in film:                    # (drawn under the SnD Overview)
+            out.append(find.entry("Round Impact", "Advanced › Tendencies › SnD Overview", "h:Round Impact", {"half": "adv", "tab": "players", "view": ("SnD Overview", "SnD Overview"), "modes": ["SND"]}))
         adv("scout", K.PLAYER_VIEWS, "frs_x", "Player", "scout scouting report")
         adv("h2h", K.H2H_VIEWS, "fr_h2hx", "Head to Head")
         adv("maps", sorted(K.MAP_VIEWS, key=lambda x: (len(x[2]) == 1, list(MN).index(x[2][0]) if len(x[2]) == 1 else 0)), "frm_x_*", "Maps & Modes")

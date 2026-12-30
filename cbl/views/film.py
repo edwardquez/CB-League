@@ -15,6 +15,7 @@ blocks: cbl/ui/film_kit.py.
 """
 from collections import Counter
 import math
+from urllib.parse import quote
 import statistics
 
 import numpy as np
@@ -24,7 +25,7 @@ import streamlit as st
 
 from cbl import data
 from cbl.stats import film as F, reads as R
-from cbl.ui import embed, film_kit as K, map_views as V, tourney_view as TV
+from cbl.ui import embed, film_kit as K, map_views as V, scout as SC, tourney_view as TV
 from cbl.ui import page, styles as ui
 from cbl.ui.film_kit import (FIG_TOP, HEAT, MAP_H2, MN, SHORT, SIDE_COL, SMALL, axes, f1, f2, fig_gap, foot, from_maps, h2, head, intro, plot,
                              pname, rule, secs, sub)
@@ -64,6 +65,8 @@ ids_all = [v["_id"] for v in idx if v["_id"] in meta and (v["_id"] in ONLY if ON
 kind = "league"
 if (to_ := meta.get(st.query_params.get("map") or "")) and to_["id"] in ids_all:          # a link to one game: the league's or a tournament's
     st.session_state["fr_kind"] = to_["kind"]
+elif ADV and st.query_params.get("scout"):                                                  # a player's page is about the league
+    st.session_state["fr_kind"] = "league"
 if "tournament" in {meta[i]["kind"] for i in ids_all} and "league" in {meta[i]["kind"] for i in ids_all}:
     kind = st.segmented_control("Games", ["league", "tournament"], default="league", required=True, key="fr_kind", label_visibility="collapsed",
                                 format_func={"league": "League", "tournament": "Tournaments"}.get) or "league"
@@ -102,7 +105,7 @@ if kind == "league":
 else:
     of = str(len(ALL))
 ui.html(K.CM.CSS if ONLY else
-        "<div style='display:flex; justify-content:space-between; align-items:baseline; gap:8px'>" + ui.label("Maps with a VOD", margin_top=8)
+        "<div style='display:flex; justify-content:space-between; align-items:baseline; gap:8px'>" + ui.label("Maps with a VOD", margin_top=8, size="small")
         + f"<span style='font-size:13px; color:{ui.MUTED}'>{of} {'maps' if kind == 'league' else 'tournament maps'}</span></div>"
         + ui.mode_bar({k: cov[k] for k in modes}, SHORT, "Maps with a VOD") + "<div style='height:28px'></div>" + K.CM.CSS)
 
@@ -118,7 +121,11 @@ def open_map(mid):
 q = st.query_params.get("map")          # the Series Log's link to one map: open its breakdown
 if q in ids:
     open_map(q)
-    del st.query_params["map"]
+    if (at_ := st.query_params.get("at") or "").isdigit() and data.vod_links().get(q):          # Copy Link in the video: that map's video, from that second
+        st.session_state["_fr_at"] = (q, int(at_)); st.session_state[f"fr_mb_view_{q}"] = "watch"; st.session_state["_fr_land"] = True
+    for k_ in ("map", "at"):
+        if k_ in st.query_params:
+            del st.query_params[k_]
 qg = st.query_params.get("series")      # the Series Log's Advanced Recap: that series in VOD/Breakdown, its first VOD'd map
 if qg:
     first = sorted((mid for mid in ids if meta[mid].get("series_id") == qg), key=lambda mid: meta[mid].get("short") or "")
@@ -127,8 +134,14 @@ if qg:
     del st.query_params["series"]
 qs = st.query_params.get("scout")       # a player's page: scout them
 if qs:
-    st.session_state[TAB] = "scout"; st.session_state["fr_scout"] = qs; page.forget("frs_mode")
-    del st.query_params["scout"]
+    st.session_state[TAB] = "scout"; st.session_state["fr_scout"] = qs; page.forget("frs_mode"); page.forget("frs_map_None")
+    if look_ := next((f"{g_}|{v_}" for g_, v_, _ in K.PLAYER_VIEWS if v_ == st.query_params.get("look")), None):          # and at one view of theirs
+        st.session_state["frs_x"] = look_; st.session_state["_found"] = ("frs_x", look_); st.session_state["_frs_land"] = True
+    elif st.query_params.get("look") == "report":
+        st.session_state["_frs_top"] = True
+    for k_ in ("scout", "look"):
+        if k_ in st.query_params:
+            del st.query_params[k_]
 qh = st.query_params.get("h2h")         # Rivalries: the two teams' matchup, as "Player~Player"
 if qh and "~" in qh:
     a_, b_ = qh.split("~", 1)
@@ -253,7 +266,7 @@ def where_(mo, mp, ms):
     return "in " + (MN[mo] if mo else "all modes")
 
 
-SHORT_TAG = (f"<span style='display:inline-block; font-size:11px; font-weight:600; letter-spacing:1px; text-transform:uppercase; color:{ui.MUTED}; "
+SHORT_TAG = (f"<span style='display:inline-block; {ui.TAG}; color:{ui.MUTED}; "
              f"border:1px solid {ui.RULE2}; padding:1px 6px; vertical-align:1px; white-space:nowrap'>Short-Handed</span>")
 
 
@@ -274,7 +287,7 @@ def card_html(m_img, eyebrow, title, lines_html, sub_line="", side_html="", side
         return (f"<div class='cb-fig fr-card3' style='display:grid; grid-template-columns:minmax(0,240px) minmax(0,1fr) minmax(0,240px); gap:20px; align-items:center; "
                 f"margin-top:18px; padding:14px; background:{ui.PANEL}; border:1px solid {ui.RULE}'>"
                 f"<div class='fr-cimg'>{ui.img_tag(m_img, 'card')}</div><div style='min-width:0'>"
-                f"<div class='cb-lab' style='font-size:12px; font-weight:600; letter-spacing:1.6px; text-transform:uppercase; color:{ui.MUTED}'>{eyebrow}</div>"
+                f"<div class='cb-lab' style='{ui.CAP}; color:{ui.MUTED}'>{eyebrow}</div>"
                 f"<div style='font-size:22px; margin-top:6px; line-height:1.2'>{title}</div>"
                 + (f"<div style='font-size:13px; color:{ui.MUTED}; margin-top:4px'>{sub_line}</div>" if sub_line else "")
                 + (f"<div style='font-size:12px; color:{ui.MUTED}; margin-top:12px; line-height:1.45'>{side_note}</div>" if side_note else "")
@@ -289,7 +302,7 @@ def card_html(m_img, eyebrow, title, lines_html, sub_line="", side_html="", side
                 " .fr-cmap { height: auto; } }</style>")
     return (f"<div class='cb-fig fr-card' style='display:grid; grid-template-columns:minmax(0,220px) minmax(0,1fr); gap:22px; align-items:center; margin-top:18px; "
             f"padding:16px; background:{ui.PANEL}; border:1px solid {ui.RULE}'>{ui.img_tag(m_img, 'card')}<div style='min-width:0'>"
-            f"<div class='cb-lab' style='font-size:12px; font-weight:600; letter-spacing:1.6px; text-transform:uppercase; color:{ui.MUTED}'>{eyebrow}</div>"
+            f"<div class='cb-lab' style='{ui.CAP}; color:{ui.MUTED}'>{eyebrow}</div>"
             f"<div style='font-size:24px; margin-top:8px; line-height:1.2'>{title}</div>"
             + (f"<div style='font-size:13px; color:{ui.MUTED}; margin-top:4px'>{sub_line}</div>" if sub_line else "")
             + (f"<div style='display:grid; gap:10px; margin-top:16px'>{lines_html}</div>" if lines_html else "")
@@ -352,18 +365,6 @@ def duel_bar(lab_, x, y, a, b, sub_=""):
 
 
 @st.cache_data(show_spinner=False, max_entries=64)
-def player_reads(who: str, ids: tuple, version: str, _ms: list) -> list[dict]:
-    """R.player_reads(), kept until the player, the filters or the VODs change (it goes through every map)."""
-    return R.player_reads(who, _ms, ALL)
-
-
-@st.cache_data(show_spinner=False)
-def player_habits(who: str, ids: tuple, version: str, _ms: list) -> list[dict]:
-    """R.habits(), kept the same way."""
-    return R.habits(who, _ms, ALL)
-
-
-@st.cache_data(show_spinner=False, max_entries=64)
 def life_pairs(a: str, b: str, ids: tuple, version: str, _ms: list) -> list:
     """Two players' lives to watch side by side (F.life_pair), kept the same way."""
     return F.life_pair(_ms, a, b)["pairs"]
@@ -394,73 +395,29 @@ def spawn_play(ids: tuple, version: str, _ms: list) -> dict:
     return {p: dict(v_) | {k_: v_[k_] for k_ in ("maps", "n", "flips", "good", "bad", "stops", "back")} if isinstance(v_, Counter) else v_ for p, v_ in out.items()}
 
 
-VODS = str(sorted((v_["_id"], str(v_.get("updated") or v_.get("uploaded") or "")) for v_ in idx))
+VODS = SC.version(idx)
+
+
+# a player's habits and what shows them are drawn by cbl/ui/scout.py (the Players page has them too); these hand it this page's maps
+DONE, map_chips, one_tip, spot_key, opening_rows, _gun_by = SC.DONE, SC.map_chips, SC.one_tip, SC.spot_key, SC.opening_rows, SC.gun_by
 
 
 def map_marks(mp: str, mo: str) -> dict:
-    """What a callout map needs to be drawn for a mode: its hills, its bomb sites, or neither (the stations go on as chips)."""
-    here_ = [m for m in ALL if m["map"] == mp and m["mode"] == mo]
-    return {"mode": mo, "hills": F.hill_map(here_, mp)} if mo == "HP" else {"mode": mo, "sites": F.site_spots(here_, mp)} if mo == "SND" else {"mode": None}
-
-
-def map_chips(mp: str, mo: str, on: str = "") -> list:
-    return [(x, y, n_, "ink", n_ == on, "") for n_, (x, y) in K.stations(mp).items()] if mo == "HJ" else []
+    return SC.map_marks(ALL, mp, mo)
 
 
 def map_rings(mp: str, mo: str, group: str) -> list:
-    """The hill it's about, ringed."""
-    return [(*c["spot"], c.get("r") or F.HILL_R, "ink") for c in F.hill_map([m for m in ALL if m["map"] == mp and m["mode"] == "HP"], mp) if c["name"] == group] if mo == "HP" else []
+    return SC.map_rings(ALL, mp, mo, group)
 
 
-DONE = {"SND": ("round won", "round lost"), "HP": ("hill won", "hill lost"), "HJ": ("they scored it", "they didn't score it")}
-
-
-def one_tip(q: dict, mo: str) -> str:
-    return ui.tip((q.get("what") or f"Round {q['round']}") + (f" · {q['label']}" if q.get("label") else ""), f"{q['name'] or 'No callout'} · {DONE[mo][0 if q['won'] else 1]}")
-
-
-def spot_picture(o: dict, mp: str, side: str, w=(630, 340), fs=(12, 10), usual: bool = False, least: int = 4, mo: str = "SND") -> str:
-    """One player's first seconds on one side of one SnD map: a line for every round from their spawn to where they were, solid
-    to their usual spot and dashed to anywhere else, on the callout map. usual: show that spot even when it isn't a habit
-    yet. mo: the same for a Hardpoint hill or a Hijack station (side: which). '' for a map that isn't drawn."""
-    a = K.CM.art(mp)
-    if not a:
-        return ""
-    c = "a" if side == "attack" else "b"
-    set_ = bool(R.settled(o, least) and o["name"]); usual = usual and o["name"] and o["k"] > 1
-    return K.CM.html(a, w=w, fs=fs, **map_marks(mp, mo),
-                     rings=map_rings(mp, mo, side) + ([(*o["at"], min(max(o["r"], 24), 40), c)] if set_ or usual else []), routes=[(q["path"], c, q["usual"] and (set_ or usual)) for q in o["rounds"]],
-                     dots=[(q["x"], q["y"], c, q["won"], one_tip(q, mo)) for q in o["rounds"]],
-                     chips=([(o["at"][0], o["at"][1] + min(max(o["r"], 24), 40) + 12, f"{o['name']} · {o['k']} of {o['n']}", c, set_, "")] if set_ or usual else []) + map_chips(mp, mo, side),
-                     label=f"{o['player']} on {mp}")
-
-
-def way_picture(o: dict, mp: str, side: str, w=(630, 340), fs=(12, 10)) -> str:
-    """One player's way through one side of an SnD map: a line a round, solid when it went past the callouts named, which are ringed."""
-    a = K.CM.art(mp)
-    if not a:
-        return ""
-    c = "a" if side == "attack" else "b"
-    return K.CM.html(a, w=w, fs=fs, **map_marks(mp, "SND"), rings=[(*xy, 17, c) for xy in o["at"]], routes=[(q["path"], c, q["usual"]) for q in o["rounds"]],
-                     dots=[(q["x"], q["y"], c, q["won"], one_tip(q, "SND")) for q in o["rounds"]],
-                     chips=[(xy[0], xy[1] - 27, n_ if len(o["via"]) > 1 and i_ == 0 else f"{n_} · {o['k']} of {o['n']}", c, True, "") for i_, (n_, xy) in enumerate(zip(o["via"], o["at"]))],
-                     label=f"{o['player']}'s way on {mp}")
-
-
-def spot_key(side: str, some: bool = True, lines: bool = True, mo: str = "SND", way: bool = False) -> str:
-    """The key under those maps."""
-    c = SIDE_COL.get(side, K.M.b)
-    ring_ = lambda f: f"<span style='display:inline-block; flex:none; width:11px; height:11px; border-radius:50%; border:2px solid {c}; background:{c if f else K.M.floor}; box-sizing:border-box'></span>"  # noqa: E731
-    return K.map_foot([*([(K.line_key(c), "Went this way" if way else "To their usual spot")] if lines else []), *([(f"<span style='display:inline-block; width:16px; border-top:2px dashed {c}'></span>", "Another way" if way else "Went elsewhere")] if some else []),
-                       (ring_(True), DONE[mo][0].capitalize()), (ring_(False), DONE[mo][1].capitalize())])
+def spot_picture(o: dict, mp: str, side: str, **how) -> str:
+    return SC.spot_picture(ALL, o, mp, side, **how)
 
 
 def habit_card(q: dict) -> str:
     """What shows a map habit: the map with every round (or life, or Spike) of it."""
-    o, mo_ = q["at"], q["mode"]; way = q["kind"] == "way"
-    n_ = f"{o['n']} {'life' if o['n'] == 1 else 'lives'}" if mo_ == "HP" else plural(o["n"], "Spike" if mo_ == "HJ" else "round")
-    pic = way_picture(o, q["map"], q["side"]) if way else spot_picture(o, q["map"], q["side"], mo=mo_)
-    return K.pick_head(q["title"], n_) + (tall(pic, q["map"]) if pic else opening_rows([(q["map"], " to ".join(o["via"]) if way else o["name"], o)])) + spot_key(q["side"], o["k"] < o["n"], mo=mo_, way=way)
+    n_, pic, key_ = SC.habit(ALL, q)
+    return K.pick_head(q["title"], n_) + pic + key_
 
 
 def map_habits(hs: list[dict], who: str, key: str) -> None:
@@ -484,20 +441,8 @@ def stands_out(reads: list[dict], who: str, n_maps: int, key: str) -> None:
     """What Stands Out: each finding, and what shows it."""
     items = []
     for q in reads:
-        k_ = q["kind"]
-        if k_ in ("bars", "pace"):
-            h = K.pick_head(q["title"], plural(n_maps, "map")) + K.pick_bars(q["rows"], who, centre=1.0 if k_ == "pace" else None)
-            if k_ == "pace":
-                h += foot("The line is the map's average (1.00): right of it covers more ground.")
-        elif k_ == "modes":
-            h = K.pick_head(q["title"], plural(n_maps, "map")) + K.pick_bars(
-                sorted(((SHORT[m_], a_ / max(b_, 1), f"{a_ / max(b_, 1):.2f}", f"{a_:.0f} kills, {b_:.0f} deaths") for m_, a_, b_ in q["rows"]), key=lambda x: -x[1]), None, name_w=80)
-        elif k_ == "duel":
-            h = K.pick_head(q["title"], f"{who}'s kills – {q['other']}'s") + K.pick_duel(
-                [(f"{m_} {({'HP': 'HP', 'SND': 'SnD', 'HJ': 'HJ'})[mo_]}", a_, b_, f"{who} {a_}, {q['other']} {b_}") for m_, mo_, a_, b_ in q["rows"][:9]], who, q["other"])
-        else:
-            h = habit_card(q)
-        items.append((q["text"], q["sub"], h))
+        n_, pic, under = SC.finding(ALL, q, who, n_maps)
+        items.append((q["text"], q["sub"], K.pick_head(q["title"], n_) + pic + under))
     ui.html(h2("What Stands Out", top=40) + K.picks(items, key, wide=True))
 
 
@@ -721,23 +666,6 @@ def where_they_play(games: list[dict], who: str, mo: str, key: str) -> None:
             + (K.deck(items, f"wp-{key}", " ".join(q[0] for q in items)) + foot("Filled: a set spot, four or more there and at least six in ten.") if items else ui.empty_box("Nothing Here Yet", "It fills in with their next VODs in this mode.", 12)))
 
 
-def opening_rows(rows, least: int = 4, word: tuple = ("round", "rounds")) -> str:
-    """How often each one is at their usual spot. rows: [(label, callout, R.openings()'s entry)]."""
-    out = ""
-    for i, (lab_, nm_, o) in enumerate(rows):
-        on_ = R.settled(o, least)
-        also = ", ".join(f"{a} {n_}" for a, n_ in o["other"][:3])
-        tp = ui.tip(f"{lab_} · {nm_ or 'No callout'}", f"{o['k']} of {o['n']} {word[0 if o['n'] == 1 else 1]} there, {o['won']} of them won", f"Also: {also}" if also else "Nowhere else yet", align="l")
-        out += (f"<div class='cb-tap cb-sr' tabindex='0' style='display:grid; grid-template-columns:minmax(0,300px) minmax(0,1fr) 76px; align-items:center; gap:16px; padding:11px 0; "
-                f"border-bottom:1px solid {ui.RULE}'><span class='n' style='min-width:0; font-size:15px'><b style='font-weight:600'>{lab_}</b> "
-                f"<span style='margin-left:8px; {'' if on_ else 'color:' + ui.MUTED}'>{nm_ or 'No callout here'}</span>"
-                f"<span style='display:block; font-size:12px; color:{ui.MUTED}; margin-top:2px'>{'Also ' + also if also else 'Nowhere else yet'}</span></span>"
-                f"<div class='b' style='height:8px; background:{ui.TRACK}'><div class='cb-gx' style='width:{100 * o['k'] / o['n']:.0f}%; height:100%; background:{ui.BLUE if on_ else ui.RULE2}; "
-                f"animation-delay:{.1 + i * .05:.2f}s'></div></div>"
-                f"<span class='cbn r' style='text-align:right; font-size:15px; font-weight:{600 if on_ else 400}'>{o['k']} of {o['n']}</span>{tp}</div>")
-    return f"<div style='margin-top:{FIG_TOP - 4}px'>{out}</div>" + K.SR_CSS
-
-
 def reset_board(ms, tm, mode, title, what, key):
     """The fights for a fresh objective (Hardpoint: the rotation fights for the next hill; Hijack: each player's first
     fight after each fresh Spike): who wins them on the left, and where they happen on the right (a map picker and a
@@ -882,8 +810,8 @@ def hill_tables(here, mp, tm):
                   f"{secs(avg_) if avg_ is not None else '—'}</span><span style='font-size:12.5px; color:{ui.MUTED}'>first there, on average</span></div>"
                   f"<div style='position:relative; height:14px; background:{ui.TRACK}; margin-top:8px'>{strip}{mark_}</div>"
                   f"<div style='display:flex; justify-content:space-between; font-size:10.5px; color:{ui.MUTED}; margin-top:3px'><span>0s</span><span>{secs(hi_)}</span></div>"
-                  f"<div style='font-size:12.5px; color:{ui.MUTED}; margin-top:9px'>Most often first</div>"
-                  f"<div style='font-size:14px; font-weight:600; margin-top:2px; display:flex; flex-wrap:wrap; gap:2px 8px'>"
+                  f"<div style='font-size:12.5px; color:{ui.MUTED}; margin-top:11px'>Most often first</div>"
+                  f"<div style='font-size:14px; font-weight:600; margin:3px 0 13px; display:flex; flex-wrap:wrap; gap:2px 8px'>"
                   + (" ".join(f"<span style='display:inline-flex; align-items:center'>{pname(p, tm)}</span>" for p in tops)
                      + f"<span style='font-weight:400; color:{ui.MUTED}'>{plural(topn, 'time')}{' each' if len(tops) > 1 else ''}</span>" if tops else "—")
                   + "</div>"
@@ -974,7 +902,7 @@ def series_overview(pool, title_):
                     sc1, sc2 = m_["score_" + s1.lower()], m_["score_" + s2.lower()]
                     rows += (f"<div class='cb-rise fr-srow' style='animation-delay:{.1 + i * .06:.2f}s; display:grid; grid-template-columns:minmax(0,1.1fr) minmax(0,1fr) minmax(0,1.2fr); "
                              f"gap:8px 22px; align-items:center; padding:14px 0; border-bottom:1px solid {ui.RULE}'>"
-                             f"<div><div style='font-size:12px; letter-spacing:1px; text-transform:uppercase; color:{ui.MUTED}; font-weight:600'>"
+                             f"<div><div style='{ui.CAP}; color:{ui.MUTED}'>"
                              f"Map {(m_['label'] or '').split(' · Map ')[-1]} · {MN[m_['mode']]}</div><div style='font-size:19px; margin-top:3px'>{m_['map']}</div></div>"
                              f"<div><div class='cbn' style='font-size:22px; font-weight:300'><span style='color:{col[t1]}'>{sc1}</span>–"
                              f"<span style='color:{col[t2]}'>{sc2}</span></div><div style='font-size:12.5px; color:{ui.MUTED}; margin-top:2px'>Won by {wn}</div></div>"
@@ -1060,8 +988,8 @@ def series_overview(pool, title_):
                         return ""
                     p = max(vals, key=vals.get)
                     return (f"<div class='cb-rise' style='border:1px solid {ui.RULE2}; border-left:3px solid {ui.BLUE}; padding:12px 14px; "
-                            f"background:{ui.GLASS}'><div style='font-size:12px; letter-spacing:1px; text-transform:uppercase; "
-                            f"color:{ui.MUTED}; font-weight:600'>{lab}</div><div style='font-size:22px; font-weight:600; margin-top:6px'>{p}</div>"
+                            f"background:{ui.GLASS}'><div style='{ui.CAP}; "
+                            f"color:{ui.MUTED}'>{lab}</div><div style='font-size:22px; font-weight:600; margin-top:6px'>{p}</div>"
                             f"<div class='cbn' style='font-size:28px; font-weight:300; line-height:1.1'>{fmt(vals[p])}</div>"
                             f"<div style='font-size:12.5px; color:{ui.MUTED}; margin-top:4px'>{sub_fn(p)}</div></div>")
                 hp_ = [m_ for m_ in pool if m_["mode"] == "HP"]; snd_ = [m_ for m_ in pool if m_["mode"] == "SND"]
@@ -1355,13 +1283,6 @@ def every_second(kind, sus, hm, mp, hpick, wpick):
                        + ([(ui.swatch(PASS_COL, 12, 12, round_=True), f"On the move: {plural(len(passing), 'second')}")] if show != "hold" else [])))
 
 
-def _gun_by(by: dict) -> dict:
-    """{gun: kills} on the weapon bars' parts: HAN 86, VEL 46, Sang 9MM, and everything else as Other."""
-    out = {g: by.get(g, 0) for g in F.GUNS}
-    out["Other"] = sum(v for k, v in by.items() if k not in F.GUNS)
-    return out
-
-
 def _gun_tip(name, by, read=None, kills=None):
     tot = sum(by.values()) or 1
     other = ", ".join(f"{F.GUN_NAMES.get(k_, k_)} {n_}" for k_, n_ in sorted(by.items(), key=lambda kv: -kv[1]) if k_ not in F.GUNS and n_)
@@ -1563,7 +1484,7 @@ def scout_maps(who, games, picked=None):
                         "dt": (int(h_.get("dunks", 0)) + int(h_.get("thrown_in", 0)), f"{int(h_.get('dunks', 0))} · {int(h_.get('thrown_in', 0))}")}
             name_ = (f"<span style='display:flex; align-items:center; gap:10px; min-width:0'><span class='fr-mthumb'>{ui.img_tag(mname, 'card')}</span>"
                      f"<span style='white-space:nowrap'>{mname}</span>"
-                     + (f"<span style='font-size:10.5px; font-weight:600; letter-spacing:1px; text-transform:uppercase; color:{ui.BLUE}'>Picked</span>"
+                     + (f"<span style='font-size:12px; font-weight:600; color:{ui.BLUE}'>Picked</span>"
                         if picked == mname else "") + "</span>")
             rows_.append((kd_, [name_, str(ng), (won_ / ng, f"{won_}–{ng - won_}"), (kd_, f"{kd_:.2f}"), (kd_, f"{k_}–{d_}")]
                           + [vals[c] for c, _ in cols_mode[mode_]]))
@@ -1580,12 +1501,12 @@ def scout_maps(who, games, picked=None):
             f"Shaded by rank: {ui.better()}.")
             + blocks
             + f"<style>.fr-mm {{ border-bottom: 1px solid {ui.RULE}; }} .fr-mm summary {{ list-style: none; cursor: pointer; display: flex; align-items: center; "
-              f"gap: 12px; padding: 14px 2px 12px; font-size: 12px; letter-spacing: 1.2px; text-transform: uppercase; font-weight: 600; color: {ui.INK}; }}"
+              f"gap: 12px; padding: 13px 2px 12px; font-size: 16px; line-height: 1.25; font-weight: 500; color: {ui.INK}; }}"
               " .fr-mm summary::-webkit-details-marker { display: none; }"
               f" .fr-mm summary::before {{ content: ''; width: 7px; height: 7px; border-right: 2px solid {ui.MUTED}; border-bottom: 2px solid {ui.MUTED};"
               " transform: rotate(-45deg); transition: transform .2s; margin-right: 2px; }"
               " .fr-mm[open] summary::before { transform: rotate(45deg); }"
-              f" .fr-mm-n {{ margin-left: auto; font-size: 12px; letter-spacing: 0; text-transform: none; font-weight: 400; color: {ui.MUTED}; }}"
+              f" .fr-mm-n {{ margin-left: auto; font-size: 12.5px; font-weight: 400; color: {ui.MUTED}; }}"
               " .fr-mm[open] { padding-bottom: 14px; }</style>"
             + "<style>.fr-mthumb { width: 46px; height: 26px; flex: none; overflow: hidden; display: flex; align-items: center; }"
               " .fr-mthumb img, .fr-mthumb > div { width: 100%; height: 100%; object-fit: cover; }</style>"
@@ -1609,7 +1530,7 @@ def watch_the_difference(ms, pac, mo, mp):
     ca, cv, cb, cn = st.columns([1, 0.16, 1, 0.9], vertical_alignment="center")
     a = ca.selectbox("Player", pl_, key=f"{k_}_0", label_visibility="collapsed")
     with cv:
-        ui.html(f"<div class='fr-vs cb-by' style='white-space:nowrap; margin:0 -6px; text-align:center; font-size:13px; font-weight:600; letter-spacing:1.5px; text-transform:uppercase; color:{ui.MUTED}'>vs</div>"
+        ui.html(f"<div class='fr-vs cb-by' style='white-space:nowrap; margin:0 -6px; text-align:center; font-size:15px; color:{ui.MUTED}'>vs</div>"
                         "<style>@media (max-width: 640px) { .fr-vs { line-height: 1; padding: 2px 0 16px; } }</style>")
     b = cb.selectbox("Against", [p for p in pl_ if p != a], key=f"{k_}_1" if st.session_state.get(f"{k_}_1") != a else f"{k_}_1b",
                      label_visibility="collapsed")
@@ -1820,19 +1741,25 @@ elif tab == "players":
     def _v_mode():
         if mo == "SND":
             sn = F.snd(ms); S = sn["players"]
-            cols = [("surv", "Survival %", "Rounds alive at the end"), ("ow", "Opening Win %", "First bloods won"), ("cl", "Clutch Wins", "Per map, against two or more"),
+            cols = [("imp", "Round Impact", "Rounds they affected (KAST)"), ("surv", "Survival %", "Rounds alive at the end"), ("ow", "Opening Win %", "First bloods won"), ("cl", "Clutch Wins", "Per map, against two or more"),
                     ("ct", "Last Alive", "Per map, as the last one up"), ("pl", "Plants", "Per map"), ("kt", "Avg Kill Time", "Into the round, later to the right")]
             rows = []
             for p in sorted(S, key=lambda p: -S[p].get("rounds", 0)):
                 v = S[p]; okk, odd = P.get(p, {}).get("open_k", 0), P.get(p, {}).get("open_d", 0)
                 plants_p = sum(int(F.off(m, p, "bombs_planted") or 0) for m in ms)
                 nm_ = sum(1 for m in ms if p in m["team"])
-                rows.append((p, nm_, {"surv": (v["survived"] / v["rounds"], pc(v["survived"] / v["rounds"])) if v.get("rounds") else (None, "—"),
+                rows.append((p, nm_, {"imp": (v["impact"] / v["rounds"], pc(v["impact"] / v["rounds"])) if v.get("rounds") else (None, "—"),
+                                      "surv": (v["survived"] / v["rounds"], pc(v["survived"] / v["rounds"])) if v.get("rounds") else (None, "—"),
                                       "ow": ((okk / (okk + odd)) if okk + odd else None, pc(okk / (okk + odd)) if okk + odd else "—"),
                                       "cl": (v.get("clutch_wins", 0), f"{int(v.get('clutch_wins', 0))}"), "ct": (v.get("clutch_tries", 0), f"{int(v.get('clutch_tries', 0))}"),
                                       "kt": (v.get("kill_time"), ui.mmss(v["kill_time"]) if v.get("kill_time") else "—"), "pl": (plants_p, str(plants_p))}))
             stat_lines("SnD Overview", cols, per_map(rows, ("cl", "ct", "pl")), f"gf-snd-{mp}", lambda: K.heat_table([(c, t) for c, t, _ in cols], rows, f"frsnd_{mp}", tm, plain=("kt",))
                        + foot("Avg Kill Time isn't shaded: early or late, a kill wins the round about as often."), plain=("kt",))
+            by_ = sorted((p for p in S if S[p].get("rounds")), key=lambda p: (-S[p]["impact"] / S[p]["rounds"], -S[p]["rounds"]))
+            ui.html(h2("Round Impact", right=plural(sum(len(r_) for r_ in sn["maps"].values()), "Round")) + intro(
+                "The share of rounds where a player got a kill or an assist, survived, or was traded, like Valorant's KAST.",
+                "Assists: the scoreboard has how many, not when, so each counts by the chance it fell in a round.")
+                + K.impact_rows(S, by_, tm))
         elif mo == "HJ":
             hj = F.hijack(ms); H = hj["players"]
             st_note = "100%&nbsp;is reaching the enemy station; a carry that scored counts as 100%."
@@ -1849,7 +1776,7 @@ elif tab == "players":
                                        "cl": (g("clears"), str(int(g("clears")))), "hc": (g("helped"), str(int(g("helped"))))}))
             cols = [("cs", "Carry Time", "With the Spike, per map"), ("sc", "Carries Scored", "Per map, dunked or thrown in"), ("ad", "Avg Push", "How far a carry gets"), ("sp", "Push Speed", "Of the way, each second"),
                     ("kc", "Killed Carrying", "Per map, fewest to the right"), ("du", "Dunks", "Per map"), ("ti", "Throw-Ins", "Per map"), ("ck", "Carrier Kills", "Per map"),
-                    ("st", "Stopped At", "The carrier's push, least to the right"), ("cl", "Clears", "Per map, plants they cleared"), ("hc", "Helped Clear", "Per map, on the station for one")]
+                    ("st", "Stopped At", "How far in, least to the right"), ("cl", "Clears", "Per map, plants they cleared"), ("hc", "Helped Clear", "Per map, on the station for one")]
             both = {p: v for p, _, v in rows2}
             lines = per_map([(p, nm_, {**v, **both.get(p, {})}) for p, nm_, v in rows], ("sc", "kc", "du", "ti", "ck", "cl", "hc"))
             stat_lines("Hijack Overview", cols, lines, f"gf-hj-{mp}", lambda: K.heat_table([("cs", "Carry Time / Map"), ("sc", "Carries Scored"), ("ad", "Avg Push"), ("sp", "Push Speed"), ("kc", "Killed Carrying"),
@@ -2192,7 +2119,7 @@ elif tab == "scout":
     page.keep_to("fr_scout", everyone)
     mopts = (["ALL"] if len(modes) > 1 else []) + modes
     page.keep_to("frs_mode", mopts)
-    ui.html("<div style='height:8px'></div>")
+    K.land_here("frs_top", bool(st.session_state.pop("_frs_top", False)), top=8, hold=True)     # (a link to the whole report)
     c1, c2, c3 = st.columns([1.3, 1, 1], vertical_alignment="center")
     with c1:
         who = st.selectbox("Player", everyone, key="fr_scout", label_visibility="collapsed")
@@ -2262,17 +2189,7 @@ elif tab == "scout":
     # how they play, in a word (or three): from the shape, sharpened by the headline numbers
     fp = F.fingerprint(ms)
     role = fp["role"].get(who, "Flex")
-    kd_r, _ = rank_n(kd); ow_r, _ = rank_n(ow); tk_r, _ = rank_n(tkr); tr_r, _ = rank_n(trd)
-    TITLES = {"Entry": ("The Door Kicker", "First through the door, and usually the one still standing after the opening fight."),
-              "Hill Anchor": ("The Landlord", "Owns the hill, collects the rent, and isn't moving out."),
-              "Rotator": ("The Fast Lane", "Already at the next hill while everyone else is still on their way there."),
-              "Support": ("The Bodyguard", "Never far from a teammate, and makes whoever touches one pay for it."),
-              "Flex": ("The Swiss Army Knife", "No one corner of the chart: a bit of everything, whatever the map needs.")}
-    title_, quip_ = TITLES.get(role, TITLES["Flex"])
-    if kd_r == 1 and ow_r and ow_r <= 2:
-        title_, quip_ = "The Headliner", "Top of the kill feed and first to every fight. Everyone else is the opening act."
-    elif tk_r == 1 and tr_r and tr_r <= 3:
-        title_, quip_ = "The Avenger", "Kill a teammate and you're next. Usually within five seconds."
+    title_, quip_ = SC.nickname(who, P, role)
     gun_html = ""
     if wme_.get("read"):
         g_, gn_ = max(_gun_by(wme_["by"]).items(), key=lambda gv: gv[1])
@@ -2300,14 +2217,20 @@ elif tab == "scout":
         raw_txt = [f(x) if x is not None else "—" for f, x in zip(fmt_, fp["raw"][who])]
         radar_ = K.radar(fp["axes"], fp["v"][who], raw_txt, ui.BLUE, who, role)
     meta_ = (f"{plural(len(mine_), 'VOD map')}{(' · ' + per_mode) if mo is None and per_mode else ''} · Won\u00a0{won_n}\u00a0of\u00a0{len(mine_)}")
+    # their season on the scoreboard, a page of its own
+    with st.container(key="cbgo_frs"):
+        with st.container(key="gotvk_frs_pl"):
+            st.page_link("pages/3_Players.py", label=f"{who} on the Players page", query_params={"player": who, "season": season})
+    back_ = f"<a class='cbgo gotvk_frs_pl' href='Players?player={quote(who)}&amp;season={season}' target='_self'>{who}\u2019s Season on the Players Page</a>"
     css_ = f"""<style>
 .fr-pf {{ margin-top: 26px; }}
+.fr-pf-meta a {{ margin: -7px 0; padding: 7px 0; color: {ui.INK} !important; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: {ui.STEEL}; }} .fr-pf-meta a:hover {{ text-decoration-color: {ui.INK}; }}
 .fr-pf-head {{ display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 18px 28px; padding-bottom: 16px; border-bottom: 2px solid {ui.INK}; }}
 .fr-pf-name {{ font-size: 52px; font-weight: 300; line-height: 1; letter-spacing: -.5px; }}
-.fr-pf-role {{ display: inline-block; margin-top: 12px; padding: 5px 10px; background: {ui.INK}; color: {ui.BG}; font-size: 13px; font-weight: 700;
-  letter-spacing: 1.6px; text-transform: uppercase; }}
+.fr-pf-role {{ display: inline-block; margin-top: 12px; padding: 5px 10px; background: {ui.INK}; color: {ui.BG}; font-size: 14px; font-weight: 600; line-height: 1.25; }}
 .fr-pf-quip {{ margin-top: 8px; font-size: 15px; color: {ui.MUTED}; font-style: italic; max-width: 520px; }}
-.fr-pf-meta {{ margin-top: 8px; font-size: 13px; color: {ui.MUTED}; }}
+@media (max-width: 640px) {{ .st-key-frs_top {{ scroll-margin-top: 56px !important; }} }}
+.fr-pf-meta {{ display: flex; flex-wrap: wrap; gap: 5px 14px; margin-top: 8px; font-size: 13px; color: {ui.MUTED}; }}
 .fr-pf-gun {{ display: flex; align-items: center; gap: 14px; color: {ui.INK}; }}
 .fr-pf-gn {{ font-size: 22px; font-weight: 600; line-height: 1.1; }} .fr-pf-gs {{ font-size: 13px; color: {ui.MUTED}; margin-top: 2px; }}
 .fr-pf-grid {{ display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.75fr) minmax(0, 1fr); gap: 12px 22px; align-items: center; margin-top: 18px; }}
@@ -2327,7 +2250,7 @@ elif tab == "scout":
 }}
 </style>"""
     K.show_svg(css_ + f"<div class='cb fr-pf'><div class='fr-pf-head'><div><div role='heading' class='fr-pf-name'>{who}</div>"
-               f"<div class='fr-pf-role cb-rise'>{title_}</div><div class='fr-pf-quip'>{quip_}</div><div class='fr-pf-meta'>{meta_}</div></div>{gun_html}</div>"
+               f"<div class='fr-pf-role cb-rise'>{title_}</div><div class='fr-pf-quip'>{quip_}</div><div class='fr-pf-meta'><span>{meta_}</span>{back_}</div></div>{gun_html}</div>"
                f"<div class='fr-pf-grid'><div class='fr-pf-col'>{''.join(tile(i, *t) for i, t in enumerate(tiles[:4]))}</div>"
                f"<div class='fr-pf-mid'>{radar_}</div>"
                f"<div class='fr-pf-col'>{''.join(tile(i + 4, *t) for i, t in enumerate(tiles[4:]))}</div></div>"
@@ -2336,11 +2259,11 @@ elif tab == "scout":
 
     # ---- the rest of the report, one part at a time from the menu: the takeaways (what sets them apart, in words, and only what the
     # sample backs up), their maps, their opponents, their guns, and where they play
-    rp_ = player_reads(who, tuple(m["id"] for m in ms), VODS, ms)
-    hb_ = player_habits(who, tuple(m["id"] for m in ms), VODS, ms)
+    rp_ = SC.player_reads(who, tuple(m["id"] for m in ms), VODS, ms, ALL)
+    hb_ = SC.player_habits(who, tuple(m["id"] for m in ms), VODS, ms, ALL)
     spots_ = ([("On the Map", "Map Habits")] if len(hb_) > 1 else []) + [("On the Map", "Where They Play")] + ([("On the Map", "Opening Spots")] if any(m["mode"] == "SND" for m in mine) else []) + (
         [("On the Map", "Hill Spots")] if any(m["mode"] == "HP" for m in mine) else []) + ([("On the Map", "Spike Openings")] if any(m["mode"] == "HJ" and m.get("hj") for m in mine) else [])
-    ui.html("<div style='height:34px'></div>")
+    K.land_here("frs_land", bool(st.session_state.pop("_frs_land", False)), top=34, hold=True)          # (a link to one of the views below)
 
     @K.part
     def player_views():
@@ -2486,7 +2409,7 @@ elif tab == "h2h":
                 ca, cv, cb = st.columns([1, 0.14, 1], vertical_alignment="center")
                 a = ca.selectbox("Player", PL, key="fr_ma", label_visibility="collapsed")
                 with cv:
-                    ui.html(f"<div class='fr-vs cb-by' style='white-space:nowrap; margin:0 -6px; text-align:center; font-size:13px; font-weight:600; letter-spacing:1.5px; text-transform:uppercase; color:{ui.MUTED}'>vs</div>"
+                    ui.html(f"<div class='fr-vs cb-by' style='white-space:nowrap; margin:0 -6px; text-align:center; font-size:15px; color:{ui.MUTED}'>vs</div>"
                             "<style>@media (max-width: 640px) { .fr-vs { line-height: 1; padding: 2px 0 16px; } }</style>")
                 others = [p for p in PL if p != a and vs_maps[(a, p)]] or [p for p in PL if p != a]
                 page.keep_to(f"fr_mb_{a}", others)
@@ -2984,7 +2907,7 @@ else:
             ui.splash("No Video for This Map Yet",
                       "Add its YouTube link (Unlisted is fine) in the Scorekeeper: VOD Results, this map's VOD button, then Save Link. "
                       "The moments to jump to come from this map's VOD results, so use the recording the reader ran on, untrimmed.", "Popcorn's ready, though")
-        elif not K.watch(xr, F.watch_moments(m, [x for x in ALL if x["map"] == m["map"] and x["mode"] == m["mode"]]), names, f"mb_watch_{m['id']}", "", 6,
+        elif not K.watch(xr, link=m["id"], at=(lambda x: x[1] if x[0] == m["id"] else 0)(st.session_state.get("_fr_at") or ("", 0)), moments=F.watch_moments(m, [x for x in ALL if x["map"] == m["map"] and x["mode"] == m["mode"]]), team_names=names, key=f"mb_watch_{m['id']}", title="", top=6,
                          story={"T": max(m["seconds"], 1), "lines": F.score_lines(m),
                                 "final": ({"A": m["score_a"], "B": m["score_b"]} if m.get("score_a") is not None and m.get("score_b") is not None else None)}):
             K.video(xr, "Video", "This map's recording. Jumping to moments needs a YouTube link; this one plays as it is.", top=28)
@@ -3111,7 +3034,7 @@ else:
                                      f"The game ended {ui.mmss(h['t1'] - h['t0'])} into this hill" if h.get("cut") else "")
                             tp = ui.tip(f"{hname} · from {ui.mmss(h['t0'])}", f"{A}: {h['a']} points", f"{B}: {h['b']} points",
                                         ("Won by " + names[h["winner"]]) if not tie else "Tied", note_, align="l" if i < 3 else "r" if i > len(hl) - 4 else "")
-                            tied_lab = "<div style='font-size:10px; letter-spacing:.6px; text-transform:uppercase; margin-top:2px'>Tied</div>" if tie else ""
+                            tied_lab = "<div style='font-size:11.5px; line-height:1.2; margin-top:2px'>Tied</div>" if tie else ""
                             cells += (f"<div class='cb-tap cb-cellin' tabindex='0' style='animation-delay:{.1 + i * .05:.2f}s; min-width:0; padding:10px 4px; "
                                       f"text-align:center; background:{bg}; color:{fgc}; {'opacity:.75;' if joined else ''}"
                                       f"{'border:1.5px dashed ' + ui.STEEL + '; box-sizing:border-box;' if tie else ''}'><div style='font-size:13px; font-weight:600'>{hname}</div>"
@@ -3266,7 +3189,10 @@ else:
                     ui.html(h2("Round by Round") + intro("Clutch: a last player standing who won it against two or more.")
                             + f"<div style='margin-top:{FIG_TOP - 14}px'>"
                             + ui.table([("Round", "right"), ("Won By", "left"), ("First Blood", "left"), ("Plant", "left"), ("Clutch", "left"), ("Length", "right")],
-                                       body, min_width=720, cls="cb-fit") + "</div>")
+                                       body, min_width=720, cls="cb-fit") + "</div>"
+                            + h2("Round Impact", top=44) + intro("What each player did in each round: a kill, a survival, or a death a teammate traded.",
+                                                                   "Maybe an Assist: a teammate's kill that one of their assists could have been on. The stronger the stripes, the likelier.")
+                            + K.impact_grid(rnds, order, m["team"]))
             elif hj_:
                 h = m["hj"]
                 half = F.halftime(m)

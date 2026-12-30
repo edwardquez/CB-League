@@ -216,7 +216,7 @@ def entry(c: Ctx, D: dict) -> None:
                 f"{nm[plan['side_by']]} took {SIDE_LABEL[plan['side']]}</div>" if plan.get("side") else "")
         ui.html(f"<div class='cb-fig' style='display:grid; grid-template-columns:132px minmax(0,1fr); gap:14px; align-items:center; padding:14px; "
                 f"background:{ui.PANEL}; border:1px solid {ui.RULE}; box-shadow:inset 3px 0 0 {ui.BLUE}'>{ui.img_tag(plan['map'])}<div>"
-                f"<div class='cb-lab' style='font-size:12px; font-weight:600; letter-spacing:1.6px; text-transform:uppercase; color:{ui.MUTED}'>From the Veto</div>"
+                f"<div class='cb-lab' style='{ui.CAP}; color:{ui.MUTED}'>From the Veto</div>"
                 f"<div style='font-size:16px; font-weight:600; margin-top:4px'>{MODEN.get(plan['code'], plan['code'])} on {plan['map']}</div>"
                 f"<div style='font-size:13px; color:{ui.MUTED}; margin-top:4px; display:flex; align-items:center; gap:6px'>{by}</div>{side}</div></div>"
                 + ui.note("Already filled in below. If a different map gets played, change it, or let the scoreboard screenshot fill it in: "
@@ -230,7 +230,7 @@ def entry(c: Ctx, D: dict) -> None:
         open_ = not shot or bool(D["map"] or D["match_id"] or D["sa"] is not None or D["sb"] is not None)
         with (st.expander("Manual Input", expanded=open_) if shot else st.container()):
             with st.container(key=f"skfull_mode_{px}"):
-                mode = field(st.segmented_control, "Mode", f"{px}_{k}_mode", D, "mode", D["mode"], options=list(modes),
+                mode = field(st.segmented_control, "Mode", f"{px}_{k}_mode", D, "mode", D["mode"], options=list(modes), required=True,
                              format_func=lambda x: modes[x].get("short") or SHORT.get(x, x)) or D["mode"]
             D["mode"] = mode
             pool = modes[mode].get("maps", [])
@@ -262,8 +262,7 @@ def entry(c: Ctx, D: dict) -> None:
                 D["map"] = field(st.text_input, "Map", f"{px}_{k}_mapt", D, "map", D["map"] or "", placeholder="Map Name").strip().title() or None
                 ui.html(ui.note(f"No {modes[mode].get('short', mode)} maps in {tcfg['name']}'s pool yet. Type it here, and add it under Season Settings so it shows next time.", 0, 12))
             if c.pick_opts:
-                ui.html(ui.label("Who Picked This Map?", margin_top=14).replace("</div>", "<span style='font-weight:400; letter-spacing:0; "
-                        f"text-transform:none'> · optional</span></div>", 1) + "<div style='height:8px'></div>")
+                ui.html(ui.label("Who Picked This Map?", margin_top=14, size="small").replace("</div>", f"<span style='font-weight:400; color:{ui.MUTED}'> · optional</span></div>", 1) + "<div style='height:8px'></div>")
                 po = c.pick_opts
                 with st.container(key=f"skfull_who_{px}"):
                     field(st.segmented_control, "Who picked this map", f"{px}_{k}_who", D, "picked_by", None, options=list(po),
@@ -276,17 +275,17 @@ def entry(c: Ctx, D: dict) -> None:
             with c2:
                 field(st.number_input, lb, f"{px}_{k}_sb", D, "sb", None, min_value=0, step=1, placeholder="0")
             lab = modes[mode].get("score_label", "Score"); ws = modes[mode].get("win_score")
-            ui.html(ui.label("Match length", margin_top=16))
+            ui.html(ui.label("Match length", margin_top=16, size="small"))
             c1, c2, _ = st.columns([1, 1, 2])
             with c1:
                 field(st.number_input, "Minutes", f"{px}_{k}_lm", D, "lm", None, min_value=0, max_value=59, step=1, placeholder="10")
             with c2:
                 field(st.number_input, "Seconds", f"{px}_{k}_ls", D, "ls", None, min_value=0, max_value=59, step=1, placeholder="00")
             ui.html(ui.note("Shown on the caster scoreboard. Optional, but it powers per-minute stats. Leave it blank if you missed it.", 0, 12)
-                    + ui.label("Scoreboard for this map", margin_top=16))
+                    + ui.label("Scoreboard for this map", margin_top=16, size="small"))
             with st.container(key=f"skfull_board_{px}"):
                 field(st.segmented_control, "Scoreboard", f"{px}_{k}_board", D, "board", "full", options=["full", "partial"], label_visibility="collapsed",
-                      format_func={"full": "Full scoreboard · every stat", "partial": "Partial · only what we could see"}.get)
+                      format_func={"full": "Full · Every Stat", "partial": "Partial · What We Saw"}.get)
             D["board"] = D["board"] or "full"
             ready = D["map"] and D["sa"] is not None and D["sb"] is not None
             if st.button("Next · Player Stats", type="primary", disabled=not ready, width="stretch", key=f"{px}_next_{k}"):
@@ -304,7 +303,7 @@ def entry(c: Ctx, D: dict) -> None:
         ui.html(f"<div style='display:flex; gap:4px; margin-top:8px'>{dots}</div>")
         card = st.container(border=True, key="sk_pcard")
         with card:
-            ui.html(f"<div>"
+            ui.html(f"<div style='padding-bottom:10px'>"
                 f"<div style='display:flex; justify-content:space-between; align-items:baseline; gap:12px'><span style='font-weight:400; font-size:28px'>{p}</span>"
                 f"<span style='display:inline-flex; align-items:center; gap:6px; font-size:13px'>{ui.swatch(col, 10, 10)}{la if side == 'A' else lb}</span></div>"
                 f"<div style='font-size:13px; color:{ui.MUTED}'>Player {i + 1} of {len(lineup)} · {SHORT.get(D['mode'], D['mode'])} on {D['map']}</div></div>")
@@ -324,17 +323,17 @@ def entry(c: Ctx, D: dict) -> None:
             cc = st.columns(2)
             for j, f in enumerate(req):
                 with cc[j]:
-                    field(st.number_input, STAT_LABELS[f], f"{px}_{k}_{p}_{f}", row, f, None, min_value=0, step=1, placeholder="0")
+                    field(st.number_input, ui.title(STAT_LABELS[f]), f"{px}_{k}_{p}_{f}", row, f, None, min_value=0, step=1, placeholder="0")
             partial = D["board"] == "partial"
-            ui.html(ui.label("Anything else you saw (optional, leave blank if unknown)" if partial else "Everything else", margin_top=12))
+            ui.html(ui.label("Anything else you saw (optional, leave blank if unknown)" if partial else "Everything else", margin_top=12, size="small"))
             for j, f in enumerate(opt):
                 if j % 3 == 0:
                     cc = st.columns(3)
                 with cc[j % 3]:
                     if f == "accuracy":
-                        field(st.number_input, STAT_LABELS[f], f"{px}_{k}_{p}_{f}", row, f, None, min_value=0.0, max_value=100.0, step=0.1, placeholder="—")
+                        field(st.number_input, ui.title(STAT_LABELS[f]), f"{px}_{k}_{p}_{f}", row, f, None, min_value=0.0, max_value=100.0, step=0.1, placeholder="—")
                     else:
-                        field(st.number_input, STAT_LABELS[f], f"{px}_{k}_{p}_{f}", row, f, None, min_value=0, step=1, placeholder="—" if partial else "0")
+                        field(st.number_input, ui.title(STAT_LABELS[f]), f"{px}_{k}_{p}_{f}", row, f, None, min_value=0, step=1, placeholder="—" if partial else "0")
             if ext:
                 open_ = any(row.get(f) is not None for f in ext) or any(f in dict(looks) for f in ext)
                 with st.expander("More Stats (Optional, From the Scoreboard)", expanded=open_):
@@ -342,9 +341,9 @@ def entry(c: Ctx, D: dict) -> None:
                     for j, f in enumerate(ext):
                         with cc[j]:
                             if f in FLOAT_STATS:
-                                field(st.number_input, STAT_LABELS[f], f"{px}_{k}_{p}_{f}", row, f, None, min_value=0.0, step=0.01, format="%.2f", placeholder="—")
+                                field(st.number_input, ui.title(STAT_LABELS[f]), f"{px}_{k}_{p}_{f}", row, f, None, min_value=0.0, step=0.01, format="%.2f", placeholder="—")
                             else:
-                                field(st.number_input, STAT_LABELS[f], f"{px}_{k}_{p}_{f}", row, f, None, min_value=0, step=1, placeholder="—")
+                                field(st.number_input, ui.title(STAT_LABELS[f]), f"{px}_{k}_{p}_{f}", row, f, None, min_value=0, step=1, placeholder="—")
         a, b = st.columns([1, 2])
         if a.button("Back to Map" if i == 0 else "Back", width="stretch", key=f"{px}_pback_{k}"):
             if i == 0:
@@ -383,12 +382,12 @@ def entry(c: Ctx, D: dict) -> None:
             yl = ([f"{px}_{k}_sa", f"{px}_{k}_sb"] if score_look else []) + ([f"{px}_{k}_lm", f"{px}_{k}_ls"] if time_look else [])
             if yl:
                 ui.html("<style>" + ", ".join(f'[class*="st-key-{x}"] input' for x in yl) + f" {{ background:{ui.HL} !important; }}</style>")
-            ui.html(ui.label("Score and Game Time", margin_top=14))
+            ui.html(ui.label("Score and Game Time", margin_top=14, size="small"))
             c1, c2, c3, c4 = st.columns([1, 1, 0.7, 0.7])
             with c1:
-                field(st.number_input, f"{c.label_a or 'Team A'} score", f"{px}_{k}_sa", D, "sa", None, min_value=0, step=1)
+                field(st.number_input, f"{c.label_a or 'Team A'} Score", f"{px}_{k}_sa", D, "sa", None, min_value=0, step=1)
             with c2:
-                field(st.number_input, f"{c.label_b or 'Team B'} score", f"{px}_{k}_sb", D, "sb", None, min_value=0, step=1)
+                field(st.number_input, f"{c.label_b or 'Team B'} Score", f"{px}_{k}_sb", D, "sb", None, min_value=0, step=1)
             with c3:
                 field(st.number_input, "Minutes", f"{px}_{k}_lm", D, "lm", None, min_value=0, max_value=59, step=1, placeholder="—")
             with c4:
@@ -465,7 +464,7 @@ def entry(c: Ctx, D: dict) -> None:
             ui.html(f"<div style='margin-top:8px; padding:12px 14px; border-left:3px solid {ui.RUST if strong else ui.STEEL}; background:{ui.PANEL}; font-size:14px'>"
                     f"<b style='font-weight:600'>{t}</b> {b}</div>")
         if warns:
-            ui.html(ui.note("You can still save; warnings never block.", 6, 12))
+            ui.html(ui.note("You can still save; warnings never block.", 12, 12) + "<div style='height:10px'></div>")
         if st.button(f"Save Map {c.map_no}", type="primary", width="stretch", key=f"{px}_save_{k}"):
             out = []
             fields = req + opt + ext
@@ -576,7 +575,7 @@ def screenshot(c: Ctx, D: dict, modes: dict) -> None:
             ui.html(ui.table([("Board name", "left")] + [(short.get(f, f), "right") for f in cols_], body, min_width=900, cell_pad="8px 6px")
                     + ui.note("Nothing is saved yet. Yellow means the reader wasn't sure (hover for why).", 6, 12))
         # which row is which player
-        ui.html(ui.label("Who Is Who", margin_top=14) + ui.note("Matched by gamertag where possible. Bot names usually stay the same from map to map, "
+        ui.html(ui.label("Who Is Who", margin_top=14, size="small") + ui.note("Matched by gamertag where possible. Bot names usually stay the same from map to map, "
                                                                "so after the first map these fill in by themselves.", 0, 12))
         mem = ss.setdefault(f"ocr_mem_{px}", {})
         names = [r["name"] for r in B["rows"]]

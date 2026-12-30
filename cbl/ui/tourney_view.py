@@ -26,7 +26,7 @@ def css() -> str:
 .tv-br svg {{ position:absolute; inset:0; width:100%; height:100%; overflow:visible; }}
 .tv-br svg path {{ fill:none; vector-effect:non-scaling-stroke; animation:tvDraw .7s ease calc(var(--st) * .55s + .1s) backwards; transition:opacity .35s; }}
 @keyframes tvDraw {{ from {{ stroke-dasharray:1 3; stroke-dashoffset:1; }} to {{ stroke-dasharray:1 3; stroke-dashoffset:0; }} }}
-.tv-lane {{ position:absolute; left:0; right:0; font-size:12px; font-weight:600; letter-spacing:1.6px; line-height:1.3; text-transform:uppercase; color:{ui.INK}; border-bottom:1px solid {ui.RULE2}; padding-bottom:7px; white-space:nowrap; }}
+.tv-lane {{ position:absolute; left:0; right:0; {ui.LIST}; color:{ui.INK}; border-bottom:1px solid {ui.RULE2}; padding-bottom:7px; white-space:nowrap; }}
 .tv-lane.gf {{ border-bottom-color:{ui.INK}; }}
 .tv-rd {{ position:absolute; font-size:12px; line-height:1.3; color:{ui.MUTED}; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }}
 a.tv-c {{ position:absolute; display:flex; flex-direction:column; box-sizing:border-box; border:1px solid {ui.RULE2}; background:{ui.PANEL}; color:{ui.INK} !important; text-decoration:none !important; container:tvcard / inline-size;
@@ -45,18 +45,18 @@ a.tv-c.live {{ border-color:{ui.BLUE}; }} a.tv-c.if {{ border-style:dashed; back
 a.live .tv-f .st {{ color:{ui.BLUE}; font-weight:600; }} .tv-f .pp {{ display:inline-flex; gap:10px; align-items:center; min-width:0; }}
 .tv-pp {{ display:inline-flex; gap:4px; flex:0 1 auto; min-width:0; }} .tv-pp span {{ flex:0 1 14px; width:14px; min-width:3px; height:6px; box-sizing:border-box; }}
 .tv-ch {{ position:absolute; box-sizing:border-box; display:flex; flex-direction:column; justify-content:center; padding:0 18px; border-left:3px solid {ui.INK}; overflow:hidden; container:tvcard / inline-size; animation:tvIn .7s ease calc(var(--st) * .55s) backwards; transition:opacity .35s; }}
-.tv-rd .ls {{ display:none; }} .tv-ch .k {{ white-space:nowrap; font-size:12px; font-weight:600; letter-spacing:1.5px; text-transform:uppercase; color:{ui.MUTED}; }} .tv-ch .v {{ font-size:26px; font-weight:300; line-height:1.15; margin-top:5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }}
+.tv-rd .ls {{ display:none; }} .tv-ch .k {{ white-space:nowrap; {ui.CAP}; color:{ui.MUTED}; }} .tv-ch .v {{ font-size:26px; font-weight:300; line-height:1.15; margin-top:5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }}
 /* a card says less as it gets narrower: first the seed and the match length go, then the word under the score, last the full names */
 @container tvcard (max-width:185px) {{ .tv-r {{ grid-template-columns:4px minmax(0,1fr) auto; gap:7px; padding-right:9px; }} .tv-r small, .tv-f .bo, .tv-r .xf {{ display:none; }} .tv-r .xs {{ display:inline; }} .tv-r b {{ font-size:13.5px; }} .tv-r em {{ font-size:15px; }} .tv-f {{ padding:0 9px 0 11px; }} .tv-ch .v {{ font-size:19px; }} }}
 @container tvcard (max-width:135px) {{ .tv-r {{ gap:6px; padding-right:7px; }} .tv-r b {{ font-size:12.5px; letter-spacing:-.1px; }} .tv-r em {{ font-size:14px; }} .tv-f {{ font-size:10.5px; padding:0 7px 0 10px; gap:5px; }} .tv-pp {{ gap:3px; }} .tv-pp span {{ flex-basis:10px; width:10px; height:5px; }} .tv-dot {{ margin-right:4px; }}
-  .tv-ch .k {{ font-size:10.5px; letter-spacing:1px; }} .tv-ch .v {{ font-size:16px; font-weight:400; }} }}
+  .tv-ch .k {{ font-size:12px; }} .tv-ch .v {{ font-size:16px; font-weight:400; }} }}
 @container tvcard (max-width:92px) {{ .tv-r {{ grid-template-columns:3px minmax(0,1fr) auto; gap:4px; padding-right:4px; }} .tv-r b {{ font-size:11.5px; letter-spacing:-.25px; }} .tv-r em {{ font-size:12.5px; }} .tv-f {{ justify-content:center; padding:0 4px; }} .tv-f .st {{ display:none; }} a.live .tv-f .st {{ display:inline; }} .tv-pp span {{ flex-basis:8px; width:8px; }}
-  .tv-r .nf, .tv-ch .nf {{ display:none; }} .tv-r .ni, .tv-ch .ni {{ display:inline; }} .tv-ch .k {{ font-size:9px; letter-spacing:0; margin-left:-12px; }} .tv-ch .v {{ font-size:13px; font-weight:600; margin-left:-12px; margin-right:-14px; }} }}
+  .tv-r .nf, .tv-ch .nf {{ display:none; }} .tv-r .ni, .tv-ch .ni {{ display:inline; }} .tv-ch .k {{ font-size:10px; margin-left:-12px; }} .tv-ch .v {{ font-size:13px; font-weight:600; margin-left:-12px; margin-right:-14px; }} }}
 .tv-fl {{ display:flex; flex-wrap:wrap; max-width:100%; }} .tv-fl label {{ position:relative; cursor:pointer; margin:0 -1px -1px 0; }} .tv-fl input {{ position:absolute; opacity:0; inset:0; width:100%; height:100%; margin:0; cursor:pointer; }}
 .tv-fl span {{ display:flex; align-items:center; gap:8px; padding:9px 15px; font-size:14px; line-height:1.4; border:1px solid {ui.RULE2}; background:{ui.BG}; color:{ui.INK}; transition:background .15s; }} .tv-fl i {{ flex:none; width:8px; height:8px; }}
 .tv-fl label:hover span {{ border-color:{ui.INK}; position:relative; }} .tv-fl input:focus-visible + span {{ outline:2px solid {ui.INK}; outline-offset:2px; position:relative; }}
 .tv-fl input:checked + span, .tv-fl:not(:has(input:checked)) .all span {{ background:{ui.INK}; color:{ui.BG}; border-color:{ui.INK}; font-weight:600; }}
-.tv-hd {{ display:flex; justify-content:space-between; gap:12px; padding-bottom:9px; border-bottom:1px solid {ui.RULE2}; font-size:12px; font-weight:600; letter-spacing:1.5px; text-transform:uppercase; }}
+.tv-hd {{ display:flex; justify-content:space-between; gap:12px; padding-bottom:9px; border-bottom:1px solid {ui.RULE2}; {ui.CAP}; }}
 .tv-hd .st {{ color:{ui.MUTED}; white-space:nowrap; }}
 .tv-vs {{ display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); gap:8px 26px; align-items:center; margin:16px 0 18px; }}
 .tv-vs .n {{ font-size:clamp(18px, 2vw, 24px); font-weight:300; line-height:1.15; }} .tv-vs .s {{ font-size:42px; font-weight:300; line-height:1; letter-spacing:-1px; white-space:nowrap; }}
@@ -91,10 +91,10 @@ a.tv-m:hover .p img {{ transform:scale(1.05); }}
 @media (max-width:640px) {{
   .tn-tight table {{ font-size:12.5px !important; }} .tn-tight th {{ padding:9px 3px !important; font-size:11px !important; }} .tn-tight td {{ padding:9px 3px !important; }}
   .tv-ev {{ grid-template-columns:minmax(0,1fr); margin-top:-12px; }}
-  .tv-wrap {{ margin:22px -2px 0; }} .tv-br {{ --k:.86; }} .tv-lane {{ font-size:11px; letter-spacing:1.1px; }} .tv-lane.gf {{ letter-spacing:.5px; }} .tv-rd {{ font-size:11px; }}
-  .tight .tv-lane.gf {{ font-size:9.5px; letter-spacing:0; }} .tight .tv-rd .lx {{ display:none; }} .tight .tv-rd .ls {{ display:inline; }}
+  .tv-wrap {{ margin:22px -2px 0; }} .tv-br {{ --k:.86; }} .tv-lane {{ font-size:12.5px; }} .tv-rd {{ font-size:11.5px; }}
+  .tight .tv-lane.gf {{ font-size:11px; white-space:nowrap; }} .tight .tv-rd .lx {{ display:none; }} .tight .tv-rd .ls {{ display:inline; }}
   .tv-fl span {{ padding:8px 11px; font-size:13px; gap:7px; }} .tv-gd {{ grid-template-columns:repeat(2, minmax(0,1fr)); gap:10px; }} a.tv-c.flat {{ height:88px; }}
-  .tv-hd {{ font-size:11px; letter-spacing:1.1px; }} .tv-vs {{ gap:6px 14px; margin:14px 0 16px; }} .tv-vs .s {{ font-size:36px; }} .tv-vs .n {{ font-size:17px; }}
+  .tv-hd {{ font-size:13px; }} .tv-vs {{ gap:6px 14px; margin:14px 0 16px; }} .tv-vs .s {{ font-size:36px; }} .tv-vs .n {{ font-size:17px; }}
   .tv-ms {{ grid-template-columns:repeat(3, minmax(0,1fr)); gap:6px; }} .tv-ms.pick {{ grid-template-columns:repeat(2, minmax(0,1fr)); }} .tv-m {{ height:104px; }} .tv-ms.pick .tv-m {{ height:78px; }} .tv-m .v {{ top:9px; right:7px; padding:2px 5px; }} .tv-m .t {{ left:9px; right:8px; bottom:9px; }} .tv-m .k {{ font-size:11px; }} .tv-m .z {{ display:block; }} .tv-m .q {{ font-size:15px; }}
   .tn-kp {{ grid-template-columns:repeat(2, minmax(0,1fr)); gap:18px 16px; }} .tn-kp .cbn {{ font-size:32px !important; }}
   .tv-du {{ grid-template-columns:repeat(2, minmax(0,1fr)); gap:14px 18px; }} .tv-du > div:first-child {{ grid-column:1 / -1; }} .tv-du.top {{ display:none; }} .tv-du .ph {{ display:block; }}
@@ -124,7 +124,7 @@ def event(tour, fmt_date) -> str:
     main = [m for m in t["matches"] if (not m.get("if_needed") or R[m["id"]]["status"] in ("ready", "live", "done")) and R[m["id"]]["status"] not in ("bye", "skipped")]
     done = sum(R[m["id"]]["status"] == "done" for m in main); live = [m for m in main if R[m["id"]]["status"] == "live"]
     seg = "".join(f"<span class='{'on' if i < done else 'now' if i < done + len(live) else ''}'></span>" for i in range(len(main)))
-    lab = f"font-size:12px; font-weight:600; letter-spacing:1.5px; text-transform:uppercase; color:{ui.MUTED}"
+    lab = f"{ui.CAP}; color:{ui.MUTED}"
     if ch:
         c = tour.color[ch]
         right = f"<div class='cb-rise' style='border-left:3px solid {c}; padding:2px 0 4px 20px'><div style='{lab}'>Champion{'s' if t['size'] > 1 else ''}</div><div style='font-size:34px; font-weight:300; line-height:1.1; margin-top:6px; color:{c}'>{escape(tour.name(ch))}</div></div>"

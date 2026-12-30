@@ -36,6 +36,7 @@ ui.html(f"""<style>
 .cbh-cards > div {{ display:flex; justify-content:space-between; gap:4px 16px; border-top:1px solid {ui.RULE}; padding:12px 0 0; font-size:15px; }} .cbh-cards b {{ font-weight:600; }} .cbh-cards i {{ font-style:normal; font-size:13px; color:{ui.MUTED}; }} .cbh-cards u {{ text-decoration:none; }} .cbh-cards .nb {{ white-space:nowrap; }}
 .cbh-cards.many > div {{ flex-direction:column; justify-content:flex-start; }} .cbh-cards.many u {{ display:none; }} .cbh-cards.many .nb {{ display:block; }}
 .st-key-cbh_data {{ position:absolute; width:1px; height:1px; overflow:hidden; }}
+@media (min-width:1151px) and (max-width:1260px) {{ .cbh-top .cb-h1 {{ font-size:66px !important; }} }}
 @media (max-width:1150px) {{ .cbh-top {{ grid-template-columns:minmax(0,1fr) minmax(0,1.3fr); }} .cbh-top .cb-h1 {{ font-size:58px !important; }} .cbh-top .cbh-f {{ height:240px; }} .cbh-cards > div {{ flex-direction:column; }} }}
 @media (max-width:1040px) {{ .cbh-go {{ grid-template-columns:repeat(2, minmax(0,1fr)); }} }}
 @media (max-width:900px) {{ .cbh-lead {{ grid-template-columns:repeat(2, minmax(0,1fr)); }} .cbh-top .cb-h1 {{ font-size:48px !important; letter-spacing:-1.2px !important; }} }}
@@ -76,11 +77,11 @@ def _tick(r):
 
 row_ = "".join(_tick(r) for r in rec_.itertuples())
 ui.html(f"<div role='marquee' aria-label='Latest results' style='margin-top:{0 if FILM else 32}px; border-top:2px solid {ui.INK}; border-bottom:1px solid {ui.RULE}; "
-        f"height:40px; overflow:hidden; display:flex; align-items:center'><span class='cb-lab' style='flex:none; padding-right:14px; font-size:12px; font-weight:600; "
-        f"letter-spacing:1.6px; text-transform:uppercase; color:{ui.MUTED}'>Latest</span>"
+        f"height:40px; overflow:hidden; display:flex; align-items:center'><span class='cb-lab' style='flex:none; padding-right:14px; font-size:14px; font-weight:600; "
+        f"color:{ui.INK}'>Latest</span>"
         f"<div style='overflow:hidden; flex:1; -webkit-mask-image:linear-gradient(90deg, transparent, #000 24px, #000 calc(100% - 24px), transparent)'>"
         f"<div class='cb-strip'>{row_}{row_}</div></div></div>")
-ui.html(ui.label("League at a glance", margin_top=40) + ui.kpis([
+ui.html(ui.label("League at a glance", margin_top=40, size="big") + ui.kpis([
     (str(s.title.nunique()), "Titles tracked"), (str(len(s)), "Series played"), (str(len(m)), "Maps played"),
     (str(pm.player.nunique()), "Players"), (f"{int(pm.kills.sum()):,}", "Kills"),
     (f"{pm.damage.sum() / 1000:,.0f}K", "Damage dealt"), (f"{pm.hill_time.sum() / 3600:.1f} hrs", "Time on the hill"),
@@ -115,7 +116,7 @@ cells = [lead(of(q, "mar"), lambda v: ui.sg(v, 2), "MAR", color=ui.BLUE), lead(o
          lead(of(q, "dmg"), ui.n0, "Damage per Map"), lead(of(hp, "hill"), ui.mmss, "Hill Time per Map"),
          lead(of(snd, "fb"), whole, "First Bloods"), lead(of(ovl, "ovl"), whole, "Overloads"), lead(mv, whole, "Series MVPs", who=" &amp; ".join(top_mvp))]
 ui.html("<div style='margin-top:40px; display:flex; justify-content:space-between; align-items:baseline; gap:4px 12px; flex-wrap:wrap'>"
-        + ui.label("League leaders") + f"<span style='font-size:12px; color:{ui.MUTED}'>Career · min. {MIN} maps</span></div>"
+        + ui.label("League leaders", size="big") + f"<span style='font-size:12px; color:{ui.MUTED}'>Career · min. {MIN} maps</span></div>"
         + "<div class='cbh-lead' style='display:grid; column-gap:24px; "
         f"border-top:2px solid {ui.INK}; margin-top:12px'>{''.join(cells)}</div>")
 
@@ -131,7 +132,7 @@ if GO:
             with st.container(key=f"gotvk_home_{i}"):
                 st.page_link(to, label=name, query_params=qp)
     few = f" style='grid-template-columns:repeat({len(GO)}, minmax(0,1fr))'" if len(GO) < 3 else ""
-    ui.html(f"<div style='margin-top:40px; padding-bottom:12px; border-bottom:2px solid {ui.INK}'>{ui.label('Explore')}</div><div class='cbh cbh-go' data-c='{PAL}'{few}>"
+    ui.html(f"<div style='margin-top:40px; padding-bottom:12px; border-bottom:2px solid {ui.INK}'>{ui.label('Explore', size='big')}</div><div class='cbh cbh-go' data-c='{PAL}'{few}>"
             + "".join(f"<a class='cbgo gotvk_home_{i}' href='{escape(url, quote=True)}' target='_self'><span class='pc'><span class='cbh-f' data-cbh='{fig}'></span></span><span class='nm'>{name}{ARROW}</span></a>"
                       for i, (name, fig, _, _, url) in enumerate(GO)) + "</div>")
 
@@ -147,7 +148,7 @@ def rec(col, label, fmt=lambda v: f"{int(v):,}"):
     return f"<div><div class='v'>{fmt(r[col])}</div><div class='l'>{label}</div><b>{r.player}</b><i>{MS.get(r['mode'], r['mode'])} {r['map']} · {t} Series {int(r.series_no)}</i></div>"
 
 
-ui.html(f"<div style='margin-top:40px'>{ui.label('Single-map records')}</div><div class='cbh-r3'>" + rec("kills", "Most kills") + rec("highest_streak", "Longest streak") + rec("damage", "Most damage") + "</div>")
+ui.html(f"<div style='margin-top:40px'>{ui.label('Single-map records', size='big')}</div><div class='cbh-r3'>" + rec("kills", "Most kills") + rec("highest_streak", "Longest streak") + rec("damage", "Most damage") + "</div>")
 
 played = [t for t in sorted(ts, key=lambda t: ts[t].get("order", 0)) if not s[s.title == t].empty]
 cards = "".join(f"<div><span><b>{ts[t]['name']}</b> <i>{ts[t]['year']}</i></span><span>{(n_ := int((s.title == t).sum()))} Series <i>· {int(pm[pm.title == t].kills.sum()):,} Kills<u> · </u>"
@@ -156,7 +157,7 @@ soon = "".join(f"<div style='margin-top:12px; font-size:13px; color:{ui.MUTED}'>
 mc = m.groupby("mode").size()
 mc = mc.reindex([k for k in ["HP", "SND", "OVL", "HJ"] if k in mc.index] + [k for k in mc.index if k not in ("HP", "SND", "OVL", "HJ")])
 total = int(pm.kills.sum()); per = max(1, -(-total // 24000))
-ui.html(f"<div class='cbh cbh-seas' data-c='{PAL}'><div style='margin-top:48px; padding-bottom:12px; border-bottom:2px solid {ui.INK}; display:flex; justify-content:space-between; align-items:baseline; gap:4px 12px; flex-wrap:wrap'>{ui.label('Seasons')}"
+ui.html(f"<div class='cbh cbh-seas' data-c='{PAL}'><div style='margin-top:48px; padding-bottom:12px; border-bottom:2px solid {ui.INK}; display:flex; justify-content:space-between; align-items:baseline; gap:4px 12px; flex-wrap:wrap'>{ui.label('Seasons', size='big')}"
         f"<span style='font-size:12px; color:{ui.MUTED}; font-variant-numeric:tabular-nums'><b class='cbh-n' style='font-weight:600; color:{ui.INK}'>{total:,}</b> Kills, {'One Dot Each' if per == 1 else f'One Dot for Every {per}'}</span></div>"
         f"<div class='cbh-now'><b class='cbh-sort'>By Season</b><span class='cbh-ser'>{len(s)} Series</span></div>"
         f"<div class='cbh-f' data-cbh='dots' role='img' aria-label='{total:,} kills, one dot each, sorted by season, by mode and by player in turn'></div>"

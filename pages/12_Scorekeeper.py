@@ -32,7 +32,7 @@ ss = st.session_state
 MODEN = me.MODEN
 SHORT = me.SHORT
 SIDE_LABEL = V.SIDE_LABEL
-CONV = {"HP": [("hill_sec_per_kill", "Hill time: seconds per kill")],
+CONV = {"HP": [("hill_sec_per_kill", "Hill Time: Seconds per Kill")],
         "SND": [("plant", "Plant (kills)"), ("fb_margin", "First-blood margin (kills)")],
         "OVL": [("overload", "Overload (kills)"), ("carrier_kill", "Carrier kill (extra kills)"), ("kill_as_carrier", "Kill as carrier (kills)")],
         "HJ": [("dunk", "Dunk (kills)"), ("remote_plant", "Remote plant (kills)"), ("interception", "Interception (kills)")]}
@@ -100,7 +100,7 @@ ui.html(f"""<style>
 [class*="st-key-skrow_"] button {{ min-height: 30px; padding: 0 10px; }}
 [class*="st-key-skrow_"] button p {{ font-size: 12px; }}
 .sk-sh {{ display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 14px 18px; border-bottom: 1px dashed {ui.RULE2}; }}
-.sk-lab {{ font-size: 12px; font-weight: 600; letter-spacing: 1.6px; text-transform: uppercase; color: {ui.MUTED}; }}
+.sk-lab {{ {ui.CAP}; color: {ui.MUTED}; }}
 .sk-tag {{ font-size: 12px; font-weight: 600; padding: 3px 8px; border: 1px solid {ui.STEEL}; white-space: nowrap; }}
 .sk-tag.warn {{ background: {ui.AMBER}; border-color: {ui.AMBER}; color: {ui.on(ui.AMBER)}; }}
 .sk-tag.dark {{ background: {ui.INK}; border-color: {ui.INK}; color: {ui.BG}; }}
@@ -132,7 +132,7 @@ ui.html(f"""<style>
 .vt-line, [data-testid='stMarkdownContainer'] p.vt-line {{ font-size: 15px !important; line-height: 1.5; margin: 12px 0 0; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }} .vt-line b {{ font-weight: 600; }}
 .vt-msg {{ margin: 6px 0 4px; padding: 8px 12px; background: {ui.AMBER}; color: {ui.on(ui.AMBER)}; font-size: 13px; }}
 .vt-bar {{ height: 3px; background: {ui.RULE}; margin: 4px 0 14px; }} .vt-bar i {{ display: block; height: 100%; background: {ui.BLUE}; }}
-.vt-who {{ display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 600; letter-spacing: 1.2px; text-transform: uppercase; color: {ui.MUTED}; }}
+.vt-who {{ display: flex; align-items: center; gap: 8px; {ui.CAP}; color: {ui.MUTED}; }}
 .vt-sub {{ font-size: 13px; color: {ui.MUTED}; margin-top: 6px; }}
 .vt-last {{ margin-top: 6px; padding-top: 12px; border-top: 1px solid {ui.RULE}; font-size: 13px; color: {ui.MUTED}; }}
 .vt-ok {{ display: inline-flex; width: 26px; height: 26px; align-items: center; justify-content: center; background: {ui.BLUE}; color: {ui.on(ui.BLUE)}; font-size: 14px; }}
@@ -187,7 +187,7 @@ if not ss.get("sk_auth") and pw is None and is_preview():
     ss.sk_auth = True
 if not ss.get("sk_auth") and not PRACTICE:
     ui.html("<div style='height:40px'></div>")
-    _, mid, _ = st.columns([0.0001, 1.3, 1])
+    mid, _ = st.columns([1.3, 1])
     with mid:
         if pw is None:
             ui.html(ui.empty_box("Scorekeeper Is Locked", "Add a password under [scorekeeper] in the app's secrets to use this page."))
@@ -203,14 +203,16 @@ if not ss.get("sk_auth") and not PRACTICE:
                 "<div style='font-size:20px'>Just Testing?</div>"
                 f"<p style='margin:6px 0 0; font-size:14px; line-height:1.55; color:{ui.SLATE}'>Practice mode runs the whole Scorekeeper on a private copy "
                 "of the data: set up a series, enter maps, end it, even change Season Settings. Nothing is saved to the database, "
-                "and the copy is thrown away when you leave.</p></div>")
+                "and the copy is thrown away when you leave.</p></div><div style='height:12px'></div>")
         st.button("Try Practice Mode", width="stretch", on_click=cb_practice, args=(True,))
     page.stop()
 
 if PRACTICE:
+    ui.html("<div style='height:16px'></div>")
     c1, c2 = st.columns([3, 1], vertical_alignment="center")
     with c1:
-        ui.html(f"<div style='margin-top:16px; padding:10px 12px; background:{ui.mix(ui.BG, ui.BLUE, 0.15)}; border:1px solid {ui.BLUE}; font-size:14px; line-height:1.5'>"
+        ui.html("<style>@media (max-width: 640px) { .sk-prac { margin-bottom: 12px; } }</style>"
+                f"<div class='sk-prac' style='padding:10px 12px; background:{ui.mix(ui.BG, ui.BLUE, 0.15)}; border:1px solid {ui.BLUE}; font-size:14px; line-height:1.5'>"
                 "<b style='font-weight:600'>Practice Mode</b> · a private copy of the data. Nothing here is saved to the database, "
                 "and it's cleared when you leave.</div>")
     with c2:
@@ -838,7 +840,7 @@ def vod_attach(up_file, targets, attached):
     if not cands:
         ui.html(ui.empty_box(f"No Saved {VS.MODES[mode]} Map Yet", "Save the map first (in the Scorekeeper, from its end-of-map screenshot), then attach its VOD here.", 16))
         return
-    ui.html(ui.label("Which Saved Map Is This?", margin_top=18))
+    ui.html(ui.label("Which Saved Map Is This?", margin_top=18, size="small"))
 
     def fmt(i):
         m = cands[i]
@@ -851,7 +853,7 @@ def vod_attach(up_file, targets, attached):
         ui.html(ui.note(f"This map already has VOD results (attached {_short_date(attached[m['id']].get('uploaded'))}). Attaching replaces them.", 6, 13))
 
     # who is who
-    ui.html(ui.label("Who Is Who", margin_top=18) + ui.note("Matched by the scoreboard numbers, then by gamertag.", 0, 12))
+    ui.html(ui.label("Who Is Who", margin_top=18, size="small") + ui.note("Matched by the scoreboard numbers, then by gamertag.", 0, 12))
     rows = m["rows"]
     side_of = {r["player"]: r["team"] for r in rows}
     tags = {p["_id"]: [g["tag"] for g in p.get("gamertags", []) if g.get("tag")] for p in docs()["players"]}
@@ -929,7 +931,7 @@ def vod_check(key, up, slot_player, alpha, m):
     first = VS.compare(up, slot_player, alpha, m)
     fixes = {}
     if first["gaps"]:
-        ui.html(ui.label("Settle the Gaps", margin_top=20)
+        ui.html(ui.label("Settle the Gaps", margin_top=20, size="small")
                 + ui.note("For each number that doesn't match: keep the saved scoreboard's, take the video's, or type the right one. "
                           "A changed number corrects the saved map when you save.", 0, 12))
     for g in first["gaps"]:
@@ -1040,7 +1042,7 @@ def away_editor(key: str, d: dict, slot_player: dict, start: list, saved: bool =
                   for i, w in enumerate(start or []) if w.get("slot") in names]
         ss[f"{key}_n"] = len(ss[rk])
     rows = ss[rk]
-    ui.html(ui.label("Away Time", margin_top=22)
+    ui.html(ui.label("Away Time", margin_top=22, size="small")
             + ui.note("A player who went AFK or left the game. Their minimap spots in that time are left out of the Film Room's "
                       "movement figures (heatmaps, routes, pace, spacing) and, in SnD, their own round numbers. Kills and deaths still "
                       "count, and the map counts as played for everyone else (it's marked Short-Handed).", 0, 12)
@@ -1211,7 +1213,7 @@ def settings():
     tids = [t for t in sorted(ts, key=lambda t: -ts[t].get("order", 0))]
     c1, c2 = st.columns([1.4, 1], vertical_alignment="bottom")
     with c1:
-        tid = st.selectbox("Title", tids, key="sk_set_title", format_func=lambda t: ts[t]["name"] + f" ({ts[t]['year']})" + (" · current" if ts[t].get("current") else ""))
+        tid = st.selectbox("Title", tids, key="sk_set_title", format_func=lambda t: ts[t]["name"] + f" ({ts[t]['year']})" + (" · Current" if ts[t].get("current") else ""))
     drafts = ss.setdefault("sk_set_drafts", {})
     if tid not in drafts:
         drafts[tid] = {"doc": copy.deepcopy(ts[tid]), "log": []}
@@ -1228,7 +1230,7 @@ def settings():
         ui.html(ui.note("The current title is the one the app opens on and the Scorekeeper enters games for by default.", 4, 12))
     e = data.engine(tid)
     mc = e.maps.groupby("mode").size() if not e.empty else pd.Series(dtype=int)
-    ui.html(ui.label("Modes", margin_top=22))
+    ui.html(ui.label("Modes", margin_top=22) + "<div style='height:8px'></div>")
     for k, m in modes.items():
         off = not m.get("active", True)
         n = int(mc.get(k, 0))
@@ -1300,7 +1302,7 @@ def settings():
                 st.rerun()
     ui.html(ui.note("Retired maps stay in every stat and still show (marked Retired) when you enter a map, for the odd night one gets played.", 4, 12))
 
-    ui.html(ui.label(f"MAR Values · {modes[sm].get('short', sm)}", margin_top=24))
+    ui.html(ui.label(f"MAR Values · {modes[sm].get('short', sm)}", margin_top=24) + "<div style='height:8px'></div>")
     vers = doc.setdefault("mar_versions", [{"from": "1900-01-01", **doc.get("mar", {})}])
     latest = copy.deepcopy(vers[-1]); D.setdefault("conv", latest)
     conv = D["conv"]; cm = conv.setdefault("modes", {}).setdefault(sm, {})
@@ -1312,7 +1314,7 @@ def settings():
     for i, (k, lab) in enumerate(fields):
         with cols[i]:
             default = cm.get(k, (ts.get(doc.get("borrow_from"), {}).get("mar", {}).get("modes", {}).get(sm, {}) or {}).get(k, 0.0))
-            cm[k] = st.number_input(lab, value=float(default), step=0.25, key=f"sk_cv_{tid}_{sm}_{k}")
+            cm[k] = st.number_input(ui.title(lab), value=float(default), step=0.25, key=f"sk_cv_{tid}_{sm}_{k}")
     with cols[len(fields)]:
         conv["assist"] = st.number_input("Assist (Kills)", value=float(conv.get("assist", 0.25)), step=0.05, key=f"sk_cv_{tid}_assist")
     ui.html(ui.label("Team Sizes", margin_top=20) + "<div style='display:flex; gap:6px; margin-top:8px'>"
@@ -1321,7 +1323,7 @@ def settings():
     log = sorted([x for x in docs()["settings_log"] if x["title"] == tid], key=lambda x: x["date"], reverse=True)
     rows = "".join(f"<div style='display:grid; grid-template-columns:90px minmax(0,1fr); gap:10px; padding:7px 0; border-bottom:1px solid {ui.RULE}; font-size:13px'>"
                    f"<span style='color:{ui.MUTED}'>{pd.Timestamp(x['date']).strftime('%b')} {pd.Timestamp(x['date']).day}</span><span>{x['text']}</span></div>" for x in log)
-    ui.html(ui.label("Change History", margin_top=20) + f"<div style='margin-top:6px'>{rows}</div>")
+    ui.html(ui.label("Change History", margin_top=20) + f"<div style='margin:6px 0 14px'>{rows}</div><div style='height:1px'></div>")
     changed_conv = {k: v for k, v in conv.items() if k != "from"} != {k: v for k, v in vers[-1].items() if k != "from"}
     pending = D["log"] + (["Changed MAR conversions"] if changed_conv else [])
     if pending:

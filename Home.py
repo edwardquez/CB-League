@@ -40,11 +40,12 @@ from cbl.ui import page  # noqa: E402  (after the check above)
 P = st.Page
 nav = st.navigation({
     "League": [P("pages/0_Home_Page.py", title="Home", default=True), P("pages/1_Standings.py", title="Standings"),
-               P("pages/2_Series_Log.py", title="Series Log"), P("pages/6_Records.py", title="Records"),
-               P("pages/8_Visualizations.py", title="Visualizations")],
+               P("pages/2_Series_Log.py", title="Series Log"), P("pages/6_Records.py", title="Records")],
     "Players & Matchups": [P("pages/3_Players.py", title="Players"), P("pages/4_Rivalries_&_Matchup_Previews.py", title="Rivalries & Matchup Previews"),
                            P("pages/5_Projections.py", title="Projections"), P("pages/13_Wrapped.py", title="Wrapped")],
-    "Maps & Film": [P("pages/7_Maps_&_Modes.py", title="Maps & Modes"), P("pages/9_Film_Room.py", title="Film Room")],
+    # (Maps & Modes is a tab in Visualizations: its old address still works and goes there)
+    "Advanced Stats & Film": [P("pages/8_Visualizations.py", title="Visualizations"), P("pages/9_Film_Room.py", title="Film Room"),
+                     P("pages/7_Maps_&_Modes.py", title="Maps & Modes", visibility="hidden")],
     "More": [P("pages/10_Tournaments.py", title="Tournaments"), P("pages/11_Glossary.py", title="Glossary")],
     "Admin": [P("pages/12_Scorekeeper.py", title="Scorekeeper")],
 }, expanded=True)

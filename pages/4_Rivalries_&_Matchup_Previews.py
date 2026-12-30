@@ -43,9 +43,9 @@ def dot(lineup):
 
 
 def label(text, top=0):
-    """Small caps section label with the thin steel rule under it (as in the mockup)."""
-    return (f"<div style='margin-top:{top}px; padding-bottom:8px; border-bottom:1px solid {ui.STEEL}; font-size:12px; font-weight:600; "
-            f"letter-spacing:1.6px; text-transform:uppercase; color:{ui.MUTED}'>{text}</div>")
+    """A block's title with the thin steel rule under it."""
+    return (f"<div style='margin-top:{top}px; padding-bottom:8px; border-bottom:1px solid {ui.STEEL}; font-size:18px; font-weight:400; line-height:1.25; "
+            f"color:{ui.INK}'>{text}</div>")
 
 
 def h2_row(title, right_key=None):
@@ -462,7 +462,7 @@ def show_preview():
             verdict = f"{len(TA)} vs {len(TB)}, uneven teams" if uneven else "Even matchup" if abs(pa - 50) <= 5 else f"Leans Team {'A' if pa > 50 else 'B'}"
             met = ("First meeting" if not len(vs) else f"Level at {vs_w}–{vs_l} in maps" if vs_w == vs_l else
                    f"Team {'A' if vs_w > vs_l else 'B'} leads {max(vs_w, vs_l)}–{min(vs_w, vs_l)} in maps")
-            ui.html(f"<div class='pv-mid'><div style='margin-top:14px; font-size:12px; font-weight:600; letter-spacing:1.6px; text-transform:uppercase; color:{ui.MUTED}'>{'Player for Player' if uneven else 'Win Chance'}</div>"
+            ui.html(f"<div class='pv-mid'><div style='margin-top:14px; {ui.CAP}; color:{ui.MUTED}'>{'Player for Player' if uneven else 'Win Chance'}</div>"
                     f"<div style='display:flex; justify-content:center; align-items:center; gap:12px; margin-top:8px; font-weight:300; font-size:42px; line-height:1'><span style='color:{A_COL}'>{pa}</span>"
                     f"<span style='flex:none; width:14px; height:1px; background:{ui.MUTED}'></span><span>{pb}</span></div>"
                     f"<div><div class='pv-says' style='margin-top:10px; font-size:15px; font-weight:600'>{verdict}</div><div class='pv-says' style='margin-top:3px; font-size:13px; color:{ui.MUTED}'>{met}</div></div></div>")
@@ -672,8 +672,8 @@ def maps_view(TA, TB, modes, cfg):
                     f"<span style='display:block; font-size:11px; font-weight:400; color:{ui.MUTED}'>{sub}</span></td>{cells}</tr>")
         trs += (f"<tr><td style='padding:8px 6px; font-size:13px; color:{ui.MUTED}'>Team total</td>"
                 + "".join(f"<td style='padding:8px 6px; text-align:right; font-size:14px; font-weight:600'>{fe[s](tot[s])}</td>" for s in stats) + "</tr>")
-        blocks += (f"<div style='min-width:0'><div style='display:flex; align-items:center; gap:8px; font-size:12px; font-weight:600; letter-spacing:1.6px; "
-                   f"text-transform:uppercase; color:{ui.MUTED}; padding-bottom:8px; border-bottom:1px solid {ui.STEEL}'>{ui.swatch(col, 10, 10)}{nm}</div>"
+        blocks += (f"<div style='min-width:0'><div style='display:flex; align-items:center; gap:8px; {ui.LIST}; "
+                   f"color:{ui.INK}; padding-bottom:8px; border-bottom:1px solid {ui.STEEL}'>{ui.swatch(col, 10, 10)}{nm}</div>"
                    f"<div style='overflow-x:auto'><table style='width:100%; min-width:300px; border-collapse:collapse; font-size:14px'>"
                    f"<thead><tr><th style='text-align:left; font-weight:600; font-size:12px; color:{ui.MUTED}; padding:8px 6px; border-bottom:1px solid {ui.RULE}'>Player</th>{th}</tr></thead>"
                    f"<tbody>{trs}</tbody></table></div></div>")

@@ -150,8 +150,8 @@ if tab == "value":
             tp = ui.tip(f"{lab}: {fmt(v)}", "Best in the league" if pc == 100 else "Lowest in the league" if pc == 0 else f"Better than {pc}% of the league",
                         f"{n} players with this stat this season", align="l")
             col, colfg = ui.readable(RAMP(0.35 + pc / 100 * 0.65))
-            rr += (f"<div {ui.TAP} style='display:grid; grid-template-columns:minmax(90px,120px) minmax(60px,1fr) 52px; align-items:center; gap:10px; min-height:38px'>"
-                   f"<span style='font-size:14px; line-height:1.25'>{lab}</span><div style='position:relative; height:24px; margin-right:12px'>"
+            rr += (f"<div {ui.TAP} style='display:grid; grid-template-columns:minmax(90px,120px) minmax(60px,1fr) 52px; align-items:center; gap:10px; min-height:40px'>"
+                   f"<span style='font-size:14px; line-height:1.15'>{lab}</span><div style='position:relative; height:24px; margin-right:12px'>"
                    f"<div style='position:absolute; top:11px; left:0; right:0; height:3px; background:{ui.TRACK}'></div>"
                    f"<div class='cb-gx' style='position:absolute; top:11px; left:0; width:{pc}%; height:3px; background:{col}; animation-delay:{d:.2f}s'></div>"
                    f"<div style='position:absolute; top:6px; left:50%; width:1px; height:13px; background:{ui.STEEL}'></div>"
@@ -213,9 +213,9 @@ if tab == "value":
     if not arch:
         arch = pf.archetype(sp.loc[pp], e.nmaps(pp))
     ch = chips.get(pp, [])
-    chip = lambda c: (f"<span style='display:inline-block; font-size:12px; font-weight:600; padding:3px 8px; margin:0 6px 6px 0; "  # noqa: E731
+    chip = lambda c: (f"<span style='display:inline-block; font-size:12px; font-weight:600; padding:3px 8px; line-height:1.35; white-space:nowrap; "  # noqa: E731
                       + (f"border:1px solid {ui.BLUE}; color:{ui.BLUE}'>" if c.startswith("#1") else f"border:1px solid {ui.STEEL}; color:{ui.SLATE}'>") + c + "</span>")
-    more = (f"<span {ui.TAP} style='display:inline-block; font-size:12px; padding:3px 8px; border:1px dashed {ui.STEEL}; color:{ui.MUTED}'>+{len(ch) - 4} more"
+    more = (f"<span {ui.TAP} style='display:inline-block; font-size:12px; line-height:1.35; padding:3px 8px; border:1px dashed {ui.STEEL}; color:{ui.MUTED}'>+{len(ch) - 4} more"
             + ui.tip("More", " · ".join(ch[4:]), below=True) + "</span>") if len(ch) > 4 else ""
     small = ui.small_sample() if e.nmaps(pp) < 20 else ""
     lst = "".join(f"<div style='display:grid; grid-template-columns:minmax(0,1fr) 44px 44px; padding:7px 0; border-bottom:1px solid {ui.RULE}; font-size:14px'>"
@@ -235,11 +235,11 @@ if tab == "value":
             gnote = ui.note(f"With only one season in, this compares the first half ({n1} maps, dashed) with the second half ({n2} maps, filled). "
                             "Once next season has games, the dashed shape becomes the full previous season."
                             + (f" Small sample for {pp}." if min(n1, n2) < 5 else ""), 8, 12)
-        ui.html(f"<div style='margin-top:12px; font-size:12px; font-weight:600; letter-spacing:0.6px; color:{ui.MUTED}; text-transform:uppercase'>Archetype</div>"
+        ui.html(f"<div style='margin-top:6px; {ui.CAP}; color:{ui.MUTED}'>Archetype</div>"
                 f"<div style='font-weight:300; font-size:36px; line-height:1.1; margin-top:6px'>{arch[0]}</div>"
                 + ui.note(arch[1], 6, 14)
-                + f"<div style='margin-top:12px'>{''.join(chip(c) for c in ch[:4])}{more}{small}</div>"
-                + (ui.note("Badges: among players with at least half the season's maps.", 2, 12) if ch and set(P) - set(e.regulars) else "")
+                + f"<div style='display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-top:12px'>{''.join(chip(c) for c in ch[:4])}{more}{small.replace('margin-left:8px; ', '')}</div>"
+                + (ui.note("Badges: among players with at least half the season's maps.", 10, 12) if ch and set(P) - set(e.regulars) else "")
                 + f"<div style='margin-top:8px'>{lst}</div>"
                 + ui.legend([(ui.swatch(ui.BLUE, 14, 4), nameA), (ui.swatch(ui.STEEL if cmp == 'AVG' else ui.INK, 14, 2), nameB)]) + gnote)
 
@@ -360,7 +360,7 @@ elif tab == "slaying":
             fpl = st.selectbox("Highlight", fwho, key="vz_fpl")
             sel = fd[fd.player == fpl]
             rate = f"about {round(1 / fit[0])} damage per kill in {MN[fmo]}" if fit else ""
-            ui.html(f"<div style='font-size:12px; font-weight:600; letter-spacing:0.6px; text-transform:uppercase; color:{ui.MUTED}; margin-top:8px'>Map by Map</div>"
+            ui.html(f"<div style='font-size:17px; font-weight:400; line-height:1.25; color:{ui.INK}; margin-top:10px'>Map by Map</div>"
                     + ui.note(f"Dot: a map. Dashed line: the kills its damage usually turns into ({rate}). Below it, teammates got the kills.", 4, 13)
                     + f"<p style='margin:10px 0 0; font-size:14px'><b style='font-weight:600'>{fpl} {ui.sg(sel.fin.mean(), 2)}</b> "
                       f"<span style='color:{ui.MUTED}'>kills vs expected per {MN[fmo]} map · {len(sel)} maps</span></p>")
@@ -388,7 +388,7 @@ elif tab == "slaying":
                      lambda v: f"{v:+.0f}% damage".replace("-", "−"), lambda v: ui.sg(v, 2) + " kills per map", "tr",
                      {"tl": "Opportunist: less damage, finishes kills", "tr": "Finisher: big damage, finishes kills",
                       "bl": "Quiet: less damage, fewer kills", "br": "Softener: big damage, kills go to teammates"}, fixed=True, height=360)
-            ui.html(f"<div style='font-size:12px; font-weight:600; letter-spacing:0.6px; text-transform:uppercase; color:{ui.MUTED}; margin-top:8px'>Finishing Styles</div>"
+            ui.html(f"<div style='font-size:17px; font-weight:400; line-height:1.25; color:{ui.INK}; margin-top:10px'>Finishing Styles</div>"
                     + ui.note("Across: damage per map, against the league. Up: kills above expected per map.", 4, 13) + (r[1] if r else ""))
             if r:
                 st.plotly_chart(r[0], config=ui.PLOT_CONFIG, width="stretch")
@@ -413,7 +413,7 @@ elif tab == "slaying":
     ui.html(h2("Fight Profile", right=tag) + (ui.note("Fights per minute needs match length, recorded from " + ts.get(nxt, {}).get("name", "the next season") + " on.", 4, 13) if has_len and tid is None else ""))
     c1, c2 = st.columns(2, gap="large")
     with c1:
-        ui.html(f"<div style='font-size:12px; font-weight:600; letter-spacing:0.6px; text-transform:uppercase; color:{ui.MUTED}; margin-top:8px'>Fights vs Fight Win %</div>")
+        ui.html(f"<div style='font-size:17px; font-weight:400; line-height:1.25; color:{ui.INK}; margin-top:10px'>Fights vs Fight Win %</div>")
         fq = pd.DataFrame(fight).T
         fq = fq[fq.epm.notna()] if has_len else fq.iloc[0:0]
         if fq.empty:
@@ -440,7 +440,7 @@ elif tab == "slaying":
             rows.append((p, x["ofw"], x["pfw"], ui.sg(dd, 1), abs(dd) >= 2,
                          ui.tip(p, f"Pressure maps: {x['pfw']:.1f}% of fights won ({x['pn']} maps)", f"Other maps: {x['ofw']:.1f}% ({x['on']} maps)", align="l")))
         top = order[0] if order else None
-        ui.html(f"<div style='font-size:12px; font-weight:600; letter-spacing:0.6px; text-transform:uppercase; color:{ui.MUTED}; margin-top:8px'>Under Pressure</div>"
+        ui.html(f"<div style='font-size:17px; font-weight:400; line-height:1.25; color:{ui.INK}; margin-top:10px'>Under Pressure</div>"
                 + ui.note("Fight win %: kills out of kills plus deaths. Pressure maps: a team can clinch, or it was close.", 4, 13)
                 + "<div style='margin-top:10px'>" + dumbbell(rows, lo, hi, [f"{lo:.0f}%", f"{(lo + hi) / 2:.0f}%", f"{hi:.0f}%"], [(OPEN, "Other maps"), (FILL, "Pressure maps")]) + "</div>"
                 + (ui.note(f"Biggest riser: {top} ({ui.sg(fr[top]['pfw'] - fr[top]['ofw'], 1)} points, on {fr[top]['pn']} pressure maps). ", 10, 12) if top else ""))

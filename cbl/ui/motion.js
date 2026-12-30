@@ -401,7 +401,7 @@
       var t = r.target.nodeType === 1 ? r.target : r.target.parentElement;
       if (!t) return;
       if (r.type === "attributes" && t.classList && t.classList.contains("cb")) return;   // our own class changes
-      if (t.closest && t.closest(".cbh-f, .cbh-n, .cbh-sort, .cbh-ser, .cbh-cap")) return;   // the Home page's live figures write their own words many times a second: not a new figure
+      if (t.closest && t.closest(".cbh-f, .cbh-n, .cbh-sort, .cbh-ser, .cbh-cap, .pl-pick")) return;   // the Home page's live figures write their own words many times a second, and the Players page's open map changes with every pick: not a new figure
       if (t.closest && t.closest(".js-plotly-plot")) { queue(null); return; }
       if (r.type === "childList") {
         r.addedNodes.forEach(function (nd) {

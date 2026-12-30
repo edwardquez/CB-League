@@ -78,7 +78,7 @@ R = proj(tid, pl, mode, None if any_map else mp, V)
 scope = MODEN[mode] if any_map else f"{mp} {MODES[mode]}"
 
 img = (f"<div style='width:100%; aspect-ratio:16/9; background:{ui.INK}; color:{ui.BG}; display:flex; align-items:center; justify-content:center; "
-       f"font-size:11px; font-weight:600; letter-spacing:1.5px'>ANY MAP</div>" if any_map else ui.img_tag(mp))
+       f"font-size:15px; font-weight:500'>Any Map</div>" if any_map else ui.img_tag(mp))
 ui.html("<div class='cb-pjhead' style='display:grid; grid-template-columns:160px minmax(0,1fr); gap:20px; align-items:center; margin-top:40px; "
         f"padding-bottom:16px; border-bottom:2px solid {ui.INK}'>"
         f"<div>{img}</div><div role='heading' class='cb-h2' style='font-weight:300; font-size:34px'>{pl} · {scope}</div></div>"
@@ -121,7 +121,7 @@ else:
                         "1 in 10 went lower and 1 in 10 higher.", align="l" if i == 0 else "r" if i == len(R) - 1 else "")
             with st.container(border=True, key=f"pjcard_{s}"):
                 ui.html(f"<div style='display:flex; justify-content:space-between; align-items:center; gap:8px'>"
-                        f"<span style='font-size:12px; font-weight:600; letter-spacing:1.6px; text-transform:uppercase; color:{ui.MUTED}'>{LBL[s]}</span>"
+                        f"<span style='font-size:15px; font-weight:500; line-height:1.3; color:{ui.MUTED}'>{LBL[s]}</span>"
                         f"<span style='font-size:11px; font-weight:600; padding:2px 7px; background:{chip_bg}; color:{chip_fg}; border:1px solid {chip_b}'>"
                         f"{conf} confidence</span></div>"
                         f"<div style='font-weight:300; font-size:44px; line-height:1; margin-top:14px'>{fmt_e(s, r['e'])}</div>"

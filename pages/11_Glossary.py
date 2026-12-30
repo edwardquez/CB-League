@@ -48,10 +48,10 @@ if not (modes.get("HJ") or {}).get("dunk"):   # a borrowed title has no Hijack; 
 steps = [("Net kills", "Kills minus deaths for the map."),
          ("Add objective and playmaking", "Objective stats (hill time, overloads, carrier kills, plants, and Hijack's dunks, remote plants and interceptions) and playmaking (assists, opening duels, kills as carrier) "
                                           "become kill-equivalents (KE), compared with the average for that mode and lobby size."),
-         ("Compare to a fill-in", "Subtract what a replacement-level player produces in that mode. This is the Replacement Credit row on each Player Dashboard."),
+         ("Compare to a fill-in", "Subtract what a replacement-level player produces in that mode. This is the Replacement Credit on the Players page."),
          ("Convert to map wins", "Divide by how many KE it takes to swing one map in that mode.")]
-stp = "".join(f"<div style='padding:14px 0; border-bottom:1px solid {ui.RULE}'><div style='font-size:11px; font-weight:600; letter-spacing:0.6px; color:{ui.BLUE}; "
-              f"text-transform:uppercase'>Step {i + 1}</div><div style='font-size:16px; font-weight:600; margin-top:4px'>{t}</div>"
+stp = "".join(f"<div style='padding:14px 0; border-bottom:1px solid {ui.RULE}'><div style='{ui.CAP}; color:{ui.BLUE}'>"
+              f"Step {i + 1}</div><div style='font-size:16px; font-weight:600; margin-top:4px'>{t}</div>"
               f"<div style='font-size:14px; color:{ui.MUTED}; margin-top:4px; line-height:1.5'>{b}</div></div>" for i, (t, b) in enumerate(steps))
 html = (section("mar", "MAR · Maps Above Replacement")
         + note_ink("Map wins a player added over a fill-in. A MAR of +1.0 means about one extra map won. It's the CB League version of baseball's WAR, "
@@ -114,8 +114,8 @@ if modes:
                      ("Kill-equivalents", f"{ke:.1f}", 500, ui.INK),
                      (f"Above replacement ({ke:.1f} + {r.c_repl * k:.1f})", f"{ke + r.c_repl * k:.1f}", 400, ui.INK),
                      (f"MAR ({ke + r.c_repl * k:.1f} ÷ {k:.1f})", ui.sg(r.mar, 2), 600, ui.BLUE)]
-            ex = (f"<div style='margin-top:20px; padding:16px; background:{ui.PANEL}'><div style='font-size:11px; font-weight:600; letter-spacing:0.6px; "
-                  f"text-transform:uppercase; color:{ui.MUTED}'>Worked example</div><div style='font-size:15px; font-weight:600; margin-top:4px'>"
+            ex = (f"<div style='margin-top:20px; padding:16px; background:{ui.PANEL}'><div style='{ui.CAP}; "
+                  f"color:{ui.MUTED}'>Worked example</div><div style='font-size:15px; font-weight:600; margin-top:4px'>"
                   f"{top} · Hardpoint on {r['map']} · Series {int(r.series_no)}</div>"
                   + "".join(f"<div style='display:flex; justify-content:space-between; gap:12px; padding:7px 0; border-bottom:1px solid {ui.RULE}; font-size:14px'>"
                             f"<span>{l}</span><span style='font-weight:{w}; color:{c}'>{v}</span></div>" for l, v, w, c in lines) + "</div>")
@@ -242,6 +242,8 @@ groups = [
                               "is never stored.")]),
     ("other", "Other Terms", [
         T("Series MVP", "Top MAR", "The player with the highest MAR in a series."),
+        T("Best With and Worst Against", "Players and Wrapped", "Who a player wins the biggest share of maps with on the same team, and who they win the smallest share against on the other. It counts maps, not series, from 3 maps on.",
+          "One person can be both: they win a lot together, and lose to them the most when they're apart. More maps count for more, so 3–8 against someone says more than 2–6. Nobody is picked out when two are tied."),
         T("Fill-in / replacement", "", "A bad-but-playable game: the 20th-percentile performance in that mode. MAR measures everyone against it."),
         T("Small sample", "Tag", "Shown when a number is built on few maps (under 10 overall, under 5 in one mode), so it can swing a lot."),
         T("Rivalry", "", "Two exact lineups that have met at least twice. Tagged small sample until the third meeting."),
@@ -398,6 +400,10 @@ film_groups = [
         T("Round goes live", "Round timing", "When the \"Has Bomb\" banner shows (or the countdown ends). Times into a round count from here, not from the killcam "
                                              "and countdown before it."),
         T("SnD Opening Win", "First bloods won", "The share of first-blood fights they won, out of every first blood they were in (as the killer or the player killed)."),
+        T("Round Impact", "KAST", "The share of rounds where a player got a kill or an assist, was alive at the end, or died and had a teammate kill whoever killed them "
+                                  "within 5 seconds. Valorant's KAST.",
+          "The scoreboard says how many assists a player had, not when. An assist is on a teammate's kill, made while they were alive or up to 5 seconds after they died, so a round "
+          "with nothing else in it counts by the chance that one of their assists was on a kill there. Tournament maps without assists on the board go without."),
         T("Survival", "Rounds alive", "The share of rounds they were alive at the end."),
         T("Last Alive", "Clutch tries", "Rounds they were their team's last player standing."),
         T("Clutch", "1vN", "A round won by a team's last player standing, shown as 1vN: how many they faced.",
@@ -447,8 +453,7 @@ film_groups = [
         T("Spacing", "1.00 = average", "Their average gap to the nearest teammate. A style, not better or worse."),
         T("Movement Mix", "Holding · Walking · Sprinting", "How they spend their time alive: standing still, on the move below a sprint, or sprinting.",
           "Sprinting: faster than 78% of the lobby's quick running speed on that map (its 90th percentile), set per game since maps are drawn at different scales."),
-        T("What Stands Out", "Player", "What sets a player apart, each with what shows it: pick one to see it. In Visualizations it comes from the VODs; on the Players page, "
-                                       "from the saved scoreboard, so it covers every season.",
+        T("What Stands Out", "Player", "What sets a player apart, each with what shows it: pick one to see it. It comes from the VODs, and the first of them is also on the Players page, under On Film.",
           "A rate is only there when it's further from everyone else's than chance would put it, so the list is short at first and grows with more maps."),
         T("By Callout", "Where They Play", "A player's fights at each callout of a map, won–lost: kills count where they stood, deaths where they died. Best Spots are the "
                                            "callouts they win most at; Where to Catch Them, the ones they lose most at.",

@@ -59,7 +59,7 @@ RACE_CSS = """<style>
 .lv-row .mv { font-size: 12px; font-weight: 600; text-align: center; white-space: nowrap; color: var(--muted); } .lv-row .mv.up { color: var(--blue); }
 .lv-row .br { position: relative; height: 12px; background: var(--track); } .lv-row .br .z { position: absolute; top: -4px; bottom: -4px; width: 1px; background: var(--steel); } .lv-row .br .f { position: absolute; top: 0; bottom: 0; transition: left .5s, width .5s; }
 .lv-row .vl { text-align: right; font-size: 20px; font-weight: 500; }
-.lv-lab { font-size: 11px; font-weight: 600; letter-spacing: 1.4px; text-transform: uppercase; color: var(--muted); }
+.lv-lab { font-size: 13.5px; font-weight: 500; line-height: 1.3; color: var(--muted); }
 .lv-leads { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-top: 18px; }
 .lv-note { font-size: 13px; line-height: 1.5; color: var(--muted); margin: 14px 0 0; }
 .lv-sec { display: flex; justify-content: space-between; align-items: baseline; gap: 6px 16px; flex-wrap: wrap; border-bottom: 2px solid var(--ink); padding-bottom: 8px; margin-top: 44px; } .lv-sec .cb-h2 { margin: 0; font-weight: 300; font-size: 30px; letter-spacing: -.5px; line-height: 1.15; } .lv-sec > span { font-size: 13px; color: var(--muted); }
@@ -137,7 +137,7 @@ DECK_CSS = SHAPE_CSS + """<style>
 .live .fd-card.on > * { animation: fd-in .5s cubic-bezier(.2, .7, .3, 1) backwards; } .live .fd-card.on > :nth-child(3) { animation-delay: .06s; } .live .fd-card.on > :nth-child(4) { animation-delay: .12s; } .live .fd-card.on > :nth-child(5) { animation-delay: .18s; }
 @keyframes fd-in { from { opacity: 0; transform: translateX(26px); } }
 .fd-ph { position: absolute; top: 0; right: 0; bottom: 0; width: 44%; } .fd-ph img { width: 100%; height: 100%; object-fit: cover; display: block; -webkit-mask-image: linear-gradient(90deg, transparent, #000 75%); mask-image: linear-gradient(90deg, transparent, #000 75%); }
-.fd-k { font-size: 12px; font-weight: 600; letter-spacing: 1.6px; text-transform: uppercase; color: var(--muted); display: flex; gap: 10px; align-items: center; position: relative; } .fd-k b { font-size: 10px; letter-spacing: .8px; color: var(--bg); background: var(--blue); padding: 2px 6px; }
+.fd-k { font-size: 15px; font-weight: 400; line-height: 1.3; color: var(--muted); display: flex; gap: 10px; align-items: center; position: relative; } .fd-k b { font-size: 11.5px; font-weight: 600; line-height: 1.2; color: var(--bg); background: var(--blue); padding: 2px 6px; }
 .fd-b { font-size: 60px; font-weight: 250; line-height: 1.06; letter-spacing: -1.6px; margin-top: 12px; text-wrap: balance; position: relative; max-width: 78%; } .fd-l { font-size: 17px; line-height: 1.5; color: var(--muted); margin-top: 16px; position: relative; max-width: 62%; text-wrap: pretty; }
 .fd-bar { display: flex; align-items: center; gap: 8px; border-top: 1px solid var(--rule2); padding: 10px 12px; } .live + .none, .fd:not(.live) .fd-bar { display: none; }
 .fd-bar button { min-height: 38px; padding: 0 14px; font-size: 14px; border: 1px solid var(--rule2); } .fd-bar button:hover { border-color: var(--ink); } .fd-bar .fd-any { margin-left: auto; }
@@ -161,7 +161,7 @@ def deck(slides: list[dict], key: str = "facts") -> str:
 
 
 GUESS_CSS = """<style>
-.gs { margin-top: 16px; } .gs-q { min-height: 128px; } .gs-t { font-size: 11px; font-weight: 600; letter-spacing: 1.6px; text-transform: uppercase; color: var(--muted); }
+.gs { margin-top: 16px; } .gs-q { min-height: 128px; } .gs-t { font-size: 13.5px; font-weight: 500; line-height: 1.3; color: var(--muted); }
 .gs-b { font-size: 34px; font-weight: 300; line-height: 1.15; letter-spacing: -.5px; margin-top: 8px; text-wrap: balance; } .gs-l { font-size: 16px; line-height: 1.5; color: var(--muted); margin-top: 8px; text-wrap: pretty; }
 .gs mark { background: var(--ink); color: transparent; padding: 0 .1em; user-select: none; } .gs mark.shown { background: transparent; color: var(--blue); font-weight: 600; transition: color .3s, background .3s; }
 .gs-a { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; } .gs-a button { min-height: 44px; padding: 0 18px; font-size: 15px; border: 1px solid var(--rule2); } .gs-a button:hover:not(:disabled) { border-color: var(--ink); } .gs-a button:disabled { cursor: default; opacity: .5; }

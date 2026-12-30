@@ -120,7 +120,7 @@ ui.html(f"""<style>
 .sl-t {{ display:grid; grid-template-columns:5px minmax(0,1fr) 24px; gap:12px; align-items:center; font-size:17px; min-height:36px; margin-top:4px; color:{ui.MUTED}; }} .sl-t:first-of-type {{ margin-top:10px; }}
 .sl-t i {{ height:24px; background:var(--c); }} .sl-t b {{ font-weight:400; font-size:26px; line-height:1; text-align:right; }} .sl-t.w {{ color:{ui.INK}; font-weight:600; }} .sl-t.w b {{ font-weight:500; }}
 .sl-v {{ display:flex; flex-wrap:wrap; align-items:center; gap:6px 8px; margin:9px 0 10px; font-size:13px; color:{ui.MUTED}; }} .sl-v b {{ font-weight:600; color:{ui.BLUE}; }}
-.sl-g {{ font-size:10.5px; font-weight:600; letter-spacing:.8px; text-transform:uppercase; padding:3px 7px; border:1px solid {ui.RULE2}; color:{ui.MUTED}; white-space:nowrap; line-height:1.1; }}
+.sl-g {{ {ui.TAG}; padding:3px 7px; border:1px solid {ui.RULE2}; color:{ui.MUTED}; white-space:nowrap; }}
 /* its maps: every photo the same size, whatever the series needed; the bar under one is the team that won it */
 [class*="st-key-slf_"] {{ position:relative; display:grid !important; grid-template-columns:repeat(5, minmax(0, 1fr)); gap:10px 6px !important; }}
 [class*="st-key-slf_"] > [data-testid="stElementContainer"]:first-child {{ grid-column:1 / -1; grid-row:1 / span var(--r5); width:100% !important; }}

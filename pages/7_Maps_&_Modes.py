@@ -1,4 +1,5 @@
-"""Maps & Modes: every map in the pool, how close it plays, and who plays it best."""
+"""Maps & Modes: every map in the pool, how close it plays, and who plays it best. A tab in Visualizations → Traditional, which shows this file
+(cbl/ui/embed.py). Opened by its old address, it goes there."""
 from collections import Counter
 
 import streamlit as st
@@ -6,10 +7,11 @@ import streamlit as st
 from cbl import data
 from cbl.ui import page, styles as ui
 
-EMBED = globals().get("EMBED")          # set when another page shows this one (cbl/ui/embed.py)
+EMBED = globals().get("EMBED")          # set by the page showing this (cbl/ui/embed.py)
 if not EMBED:
     page.start("Maps & Modes")
-season = EMBED.season if EMBED else page.header("Maps & Modes")
+    st.switch_page("pages/8_Visualizations.py", query_params={"view": "maps"})
+season = EMBED.season
 tid = page.title_id(season)
 e = data.engine(tid)
 ts = data.titles()
@@ -24,7 +26,7 @@ if e.empty:
 M, pm, S = e.maps, e.pm, e.series
 mc = M.groupby("mode").size()
 modes = [k for k in ["HP", "SND", "OVL", "HJ"] if k in mc.index]
-ui.html(ui.label("Maps played by mode", margin_top=8) + ui.mode_bar({k: int(mc[k]) for k in modes}, SHORT, "Maps played by mode") + "<div style='height:28px'></div>")
+ui.html(ui.label("Maps played by mode", margin_top=8, size="small") + ui.mode_bar({k: int(mc[k]) for k in modes}, SHORT, "Maps played by mode") + "<div style='height:28px'></div>")
 
 page.keep_to("mm_mode", modes)
 mode = st.segmented_control("Mode", modes, default=modes[0], format_func=SHORT.get, required=True, key="mm_mode", label_visibility="collapsed") or modes[0]
@@ -68,8 +70,8 @@ cards = ""
 for mp, r in g.iterrows():
     p, v = best_here(mp)
     ret = mp in retired
-    tag = (f"<span style='position:absolute; top:8px; left:8px; font-size:10px; font-weight:600; letter-spacing:0.8px; background:{ui.INK}; "
-           f"color:{ui.BG}; padding:2px 6px'>RETIRED</span>") if ret else ""
+    tag = (f"<span style='position:absolute; top:8px; left:8px; font-size:11.5px; font-weight:500; line-height:1.35; background:{ui.INK}; "
+           f"color:{ui.BG}; padding:2px 7px'>Retired</span>") if ret else ""
     cards += (f"<div class='cb-fig cb-rise' style='background:{ui.PANEL}; border:1px solid {ui.RULE}'><div style='position:relative'>{ui.img_tag(mp, 'card')}{tag}</div>"
               f"<div style='padding:12px 14px 14px'><div style='display:flex; justify-content:space-between; align-items:baseline; gap:8px; padding-bottom:8px; border-bottom:1px solid {ui.RULE}'>"
               f"<span style='font-size:16px; font-weight:600'>{mp}</span><span style='font-size:13px; color:{ui.MUTED}'>{int(r.n)} played</span></div>"
@@ -91,10 +93,7 @@ ui.html(f"<div style='display:flex; justify-content:space-between; align-items:b
 with st.container(key="cbgo_mm"):       # the card's On Film link, without loading the app again (motion.js presses these)
     for i_, mp in enumerate(g.index):
         if FILMN.get(mp):
-            if EMBED:
-                st.button(f"On Film: {mp}", key=f"gotvk_mm_{i_}", on_click=EMBED.to_film, args=(mode, mp))
-            elif st.button(f"On Film: {mp}", key=f"gotvk_mm_{i_}"):
-                st.switch_page("pages/8_Visualizations.py", query_params={"season": season, "onmap": f"{mode}~{mp}"})
+            st.button(f"On Film: {mp}", key=f"gotvk_mm_{i_}", on_click=EMBED.to_film, args=(mode, mp))
 
 # ---------------------------------------------------------------- main rivalry by map
 cnt = Counter()

@@ -2,6 +2,7 @@
 games are in Visualizations → Advanced. Both are drawn by cbl/views/film.py (cbl/ui/embed.py)."""
 import streamlit as st
 
+from cbl import data
 from cbl.ui import embed, film_kit as K, page, styles as ui
 
 TABS = {"overview": "Overview", "map": "VOD/Breakdown"}
@@ -9,6 +10,8 @@ TABS = {"overview": "Overview", "map": "VOD/Breakdown"}
 page.start("Film Room")
 if moved := {k: st.query_params[k] for k in ("scout", "h2h", "onmap") if k in st.query_params}:      # an older link to what is in Visualizations now
     st.switch_page("pages/8_Visualizations.py", query_params=moved)
+if (to_ := next((m for m in data.vod_targets() if m["id"] == st.query_params.get("map")), None)) and st.session_state.get("season", data.default_season()) not in ("ALL", to_["title"]):
+    st.session_state["season"] = st.session_state["_pick_season"] = to_["title"]      # a link to a map from another season
 season = page.header("Film Room")
 
 

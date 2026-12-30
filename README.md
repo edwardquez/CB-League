@@ -25,7 +25,7 @@ projections, records and tournaments, with match entry by scoreboard screenshot.
 | Home | All-time overview: totals, leaders, single-map records, seasons |
 | Standings | Rankings by any stat, overall and per mode |
 | Series Log | Every series with a full recap and scoreboards |
-| Players | One player's dashboard: MAR, slaying, every mode |
+| Players | One player's season: headline numbers against everyone else's, every map, each mode, who they win with and lose to, and what the film shows |
 | Rivalries & Matchup Previews | Lineups that keep meeting; pick teams and see the odds |
 | Projections | Expected stat lines per player and map, plus the model's track record |
 | Records | Season awards and the record book |

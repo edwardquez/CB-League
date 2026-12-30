@@ -44,7 +44,7 @@ _ART = {
     "line": ["M2.6 14.8l4.8-5.2l3.4 3l6.6-7.4", "M13.4 5h4v4"],
 }
 _FOR = {
-    "Gunfights": "cross", "Objective": "flag", "Movement": "sprint", "Weapons": "vel", "Weapon Identity": "vel", "SnD Overview": "bomb", "Hijack Overview": "spike",
+    "Gunfights": "cross", "Objective": "flag", "Movement": "sprint", "Weapons": "vel", "Weapon Identity": "vel", "SnD Overview": "bomb", "Round Impact": "grid", "Hijack Overview": "spike",
     "What Stands Out": "star", "Standouts": "star", "Map by Map": "map", "Opponents": "versus", "Matchup": "versus", "On the Map": "ping", "Callouts": "ping",
     "Who Took Each Hill": "flag", "Heatmaps": "heat", "Usual Spots": "man", "Setting Up": "clock", "Power Spots": "bolt", "Spawns": "spawn", "Hill Breaks": "break", "Spawn Traps": "trap",
     "Spawn Sheet": "sheet", "Rotations by Hill": "rotate", "Opening Spots": "man", "Opening Routes": "route", "Spike Routes": "route", "First Bloods": "blood", "After the Plant": "bomb",

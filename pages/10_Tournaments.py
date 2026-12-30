@@ -588,7 +588,7 @@ def entry_view():
         back(); st.rerun()
     so_far = " · ".join(f"Map {x['map_no']}: {SHORT.get(x['mode'], x['mode'])} on {escape(x['map'])}, won by {escape(A['name'] if x['winner'] == 'A' else B['name'])}" for x in r["maps"])
     with st.container(key="tn_head"):
-        ui.html(f"<div style='font-size:12px; font-weight:600; letter-spacing:1.6px; text-transform:uppercase; color:{ui.MUTED}'>{escape(doc['name'])} · {escape(m['label'])} · Bo{m['bo']}</div>"
+        ui.html(f"<div style='{ui.CAP}; color:{ui.MUTED}'>{escape(doc['name'])} · {escape(m['label'])} · Bo{m['bo']}</div>"
                 "<div style='display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); align-items:center; gap:8px 18px; margin-top:10px'>"
                 f"<span style='text-align:right; font-size:17px; font-weight:500; color:{tour.color.get(r['a'], ui.INK)}'>{escape(A['name'])}</span>"
                 f"<span style='font-weight:300; font-size:34px; line-height:1'>{r['wa']} – {r['wb']}</span>"
@@ -750,7 +750,7 @@ def setup_view():
                f".sortable-container {{ background:{ui.WASH}; border:1px solid {ui.RULE}; border-radius:0; margin:0; height:{team_h}px; box-sizing:border-box; "
                f"padding:10px 12px; overflow:hidden; }}"
                f".sortable-container:nth-child(2) {{ grid-column:1 / -1; border:1px dashed {ui.STEEL}; height:{pool_h}px; }}"
-               f".sortable-container-header {{ background:transparent; color:{ui.MUTED}; font-size:12px; font-weight:600; letter-spacing:1.4px; text-transform:uppercase; padding:0 0 8px; }}"
+               f".sortable-container-header {{ background:transparent; color:{ui.MUTED}; {ui.CAP}; padding:0 0 8px; }}"
                f".sortable-container-body {{ background:transparent; display:flex; flex-wrap:wrap; gap:6px; min-height:40px; padding:0; }}"
                f".sortable-item, .sortable-item:hover {{ margin:0; border-radius:0; font-size:14px; padding:9px 14px; touch-action:manipulation; user-select:none; "
                f"background:{ui.BG}; color:{ui.INK}; border:1px solid {ui.INK}; }}"
@@ -794,7 +794,7 @@ def setup_view():
     elif n_teams:
         cards = "".join(f"<div style='position:relative; padding:12px 14px 12px 20px; background:{ui.WASH}; border:1px solid {ui.RULE}'>"
                         f"<span style='position:absolute; left:0; top:0; bottom:0; width:6px; background:{TEAMC[i % len(TEAMC)]}'></span>"
-                        f"<div style='font-size:12px; font-weight:600; letter-spacing:1.2px; text-transform:uppercase; color:{TEAMC[i % len(TEAMC)]}'>Team {i + 1}</div>"
+                        f"<div style='{ui.LIST}; color:{TEAMC[i % len(TEAMC)]}'>Team {i + 1}</div>"
                         f"<div style='display:flex; flex-wrap:wrap; gap:6px; margin-top:8px'>"
                         + "".join(f"<span style='padding:7px 12px; background:{TEAMC[i % len(TEAMC)]}; color:{ui.LIGHT}; font-size:14px'>{escape(p)}</span>" for p in g)
                         + f"</div><div style='font-size:12px; color:{ui.MUTED}; margin-top:8px'>Avg rating {round(sum(rating(p) for p in g) / len(g))}</div></div>"
@@ -916,7 +916,7 @@ def setup_view():
     tiles = [("Game", ts[S["title"]]["name"]), ("Teams", str(n_teams)), ("Team Size", f"{size}v{size}"),
              ("Format", T.FORMATS[fmt][0]), ("Series", f"{lo}–{hi}" if hi != lo else str(lo))]
     tile_html = "".join(f"<div style='padding:12px; background:{ui.LIGHT}; border:1px solid {ui.RULE}'>"
-                        f"<div style='font-size:11px; font-weight:600; letter-spacing:1.2px; text-transform:uppercase; color:{ui.MUTED}'>{lab}</div>"
+                        f"<div style='font-size:13px; font-weight:500; line-height:1.3; color:{ui.MUTED}'>{lab}</div>"
                         f"<div style='font-size:16px; font-weight:400; margin-top:6px; line-height:1.25'>{escape(v)}</div></div>" for lab, v in tiles)
     status = (f"<div style='margin-top:16px; padding:10px 12px; border-left:3px solid {ui.RUST}; background:{ui.LIGHT}; font-size:13px'>"
               + escape(why) + (f". {extra} player{'s' if extra > 1 else ''} left over: add or remove someone to even out the teams." if extra else ".") + "</div>"
@@ -924,7 +924,7 @@ def setup_view():
     ui.html(f"<div style='margin-top:28px; padding:18px; background:{ui.WASH}; border:1px solid {ui.RULE}'>"
             + ui.label("Summary")
             + f"<div style='display:grid; grid-template-columns:repeat(auto-fit, minmax(110px, 1fr)); gap:8px; margin-top:10px'>{tile_html}</div>"
-            + (ui.label(round_lab, margin_top=20) + f"<div style='display:grid; grid-template-columns:repeat(auto-fill, minmax(220px, 1fr)); gap:8px; margin-top:10px'>{cards}</div>"
+            + (ui.label(round_lab, margin_top=20, size="small") + f"<div style='display:grid; grid-template-columns:repeat(auto-fill, minmax(220px, 1fr)); gap:8px; margin-top:10px'>{cards}</div>"
                if cards else "")
             + status + "</div>")
     if st.button("Create Tournament · Draw the Bracket", type="primary", width="stretch", disabled=not ok, key="tn_create"):

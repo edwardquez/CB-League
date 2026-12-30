@@ -13,6 +13,7 @@ from __future__ import annotations
 from html import escape
 import base64
 import re
+import threading
 import io
 import math
 import time
@@ -288,24 +289,6 @@ def pick_bars(rows, who: str | None, name_w: int = 66, val_w: int = 46, centre: 
     return f"<div>{out}</div>{_rb_css()}"
 
 
-def pick_maps(rows, at: tuple | None = None, most: int = 12) -> str:
-    """One player's K/D on each map: rows [(map, mode's name, kills, deaths, won, played)], best first. at: the (map, mode's
-    name) to pick out."""
-    top = max((k / max(d, 1) for _, _, k, d, *_ in rows), default=0) or 1
-    keep = rows[:most] if not at or any((r[0], r[1]) == at for r in rows[:most]) else rows[:most - 1] + [r for r in rows if (r[0], r[1]) == at]
-    out = ""
-    for i, (mp, mo, k, d, w, n) in enumerate(keep):
-        me = (mp, mo) == at; v = k / max(d, 1)
-        out += (f"<div class='cb-tap cb-rb cb-rm' tabindex='0'><span style='min-width:0; font-weight:{600 if me else 400}; white-space:nowrap; overflow:hidden; text-overflow:ellipsis'>{mp} "
-                f"<span style='font-weight:400; font-size:12.5px; color:{ui.MUTED}'>{mo}</span></span>"
-                f"<div style='height:10px; background:{ui.TRACK}'><i class='cb-gx' style='width:{100 * v / top:.1f}%; background:{ui.BLUE if me or not at else ui.STEEL}; animation-delay:{.05 + i * .04:.2f}s'></i></div>"
-                f"<span class='v' style='font-weight:{600 if me else 400}'>{v:.2f}</span><span class='v' style='color:{ui.MUTED}; font-size:13px'>{w}–{n - w}</span>"
-                f"{ui.tip(f'{mp} {mo}', f'{k:.0f} kills, {d:.0f} deaths', f'Won {w} of {n}', align='l')}</div>")
-    more = len(rows) - len(keep)
-    return (f"<div>{out}</div>{_rb_css()}<style>.cb-rm {{ grid-template-columns:minmax(0,178px) minmax(0,1fr) 40px 40px; }} @media (max-width: 760px) {{ .cb-rm {{ grid-template-columns:minmax(0,150px) minmax(0,1fr) 36px 34px; gap:9px; }} }}</style>"
-            + (ui.note(f"Their best {len(keep)}; every map is in the lists below.", 8, 12) if more > 0 else ""))
-
-
 def pick_duel(rows, a: str, b: str, name_w: int = 116, cols: tuple | None = None, what: str = "{}'s kills", num_w: int = 24) -> str:
     """One player's kills against another's, a row a map: rows [(label, a's, b's, tip)]. cols: the two sides' colours; what:
     what's counted."""
@@ -321,9 +304,8 @@ def pick_duel(rows, a: str, b: str, name_w: int = 116, cols: tuple | None = None
 
 
 def h2(t: str, right: str = "", rule: bool = True, top: int = 48) -> str:
-    global _FIRST_H2
-    if _FIRST_H2:          # the view's first title lines up with the top of the explorer's menu (or sits close under a row of choices)
-        top, _FIRST_H2 = (13 if EXPLORING else min(top, 22)), False      # (room under the location line)
+    if _DRAW.first_h2:     # the view's first title lines up with the top of the explorer's menu (or sits close under a row of choices)
+        top, _DRAW.first_h2 = (13 if _DRAW.exploring else min(top, 22)), False      # (room under the location line)
     edge = f"padding-bottom:8px; border-bottom:2px solid {ui.INK};" if rule else ""
     return (f"<div style='display:flex; justify-content:space-between; align-items:baseline; gap:6px 16px; flex-wrap:wrap; margin-top:{top}px; {edge}'>"
             f"<div role='heading' class='cb-h2' style='font-weight:300; font-size:30px'>{t}</div>{right}</div>")
@@ -340,9 +322,8 @@ def head(t: str, n: int = 2, top: int = 56, widths: list | None = None):
     """A section title with its own picker(s) on the right, on one line (the Visualizations pattern). Returns the
     picker columns; call ui.html(rule() + intro(...)) after. widths: the columns' own widths (title first), for a
     picker with long choices."""
-    global _FIRST_H2
-    if _FIRST_H2:
-        top, _FIRST_H2 = (0 if EXPLORING else min(top, 22)), False
+    if _DRAW.first_h2:
+        top, _DRAW.first_h2 = (0 if _DRAW.exploring else min(top, 22)), False
     if top:
         ui.html(f"<div style='height:{top}px'></div>")
     # the title gets the pickers' height and the row lines up on its bottom edge, so the title sits level with the boxes
@@ -353,7 +334,7 @@ def head(t: str, n: int = 2, top: int = 56, widths: list | None = None):
 
 
 def sub(t: str, top: int = 8) -> str:
-    return f"<div style='font-size:12px; font-weight:600; letter-spacing:0.6px; text-transform:uppercase; color:{ui.MUTED}; margin-top:{top}px'>{t}</div>"
+    return f"<div style='font-size:17px; font-weight:400; line-height:1.25; color:{ui.INK}; margin-top:{top}px'>{t}</div>"
 
 
 def from_maps(n: int, what: str = "Map", small: bool = False) -> str:
@@ -536,7 +517,7 @@ def leaders(rows, fmt, tm: dict, low: bool = False, more: dict | None = None, su
                  f"<span class='cbn {'cb-lbtop' if top else ''}' data-cud='{.05 * i:.2f}' style='text-align:right; font-size:{(22 if compact else 28) if top else 17}px; font-weight:{300 if top else 500}; "
                  f"color:{ui.BLUE if top else ui.INK}; font-variant-numeric:tabular-nums'>{fmt(v)}</span>{tp}</div>")
     return (f"<div class='cb-fig' style='margin-top:{FIG_TOP - 8}px'>{html}</div>"
-            + "<style>@media (max-width: 640px) { .cb-lbs { zoom: 1 !important; } .cb-lbs > span { margin-left: 0 !important; } .cb-lbn { flex-wrap: wrap; gap: 3px 8px; } .cb-lb { grid-template-columns: 26px minmax(0,104px) minmax(0,1fr) 60px !important; gap: 10px !important; }"
+            + "<style>@media (max-width: 640px) { .cb-lbs { zoom: 1 !important; } .cb-lbs > span { margin-left: 0 !important; } .cb-lbn { flex-wrap: wrap; gap: 3px 8px; } .cb-lb { grid-template-columns: 26px minmax(0,104px) minmax(0,1fr) 60px !important; gap: 10px !important; padding: 7px 0; }"
               " .cb-lbtop { font-size: 22px !important; } .cb-lbn { white-space: normal !important; } }</style>")
 
 
@@ -707,9 +688,9 @@ def heat_table(cols, rows, uid, tm: dict, lows=(), min_width=760, plain=(), tips
             row.append(cell)
         body.append(row)
     hdr = [("Player", "left"), ("Maps", "right")] + [(c[1], c[2] if len(c) > 2 else "right") for c in cols]
-    if EXPLORING:
+    if _DRAW.exploring:
         min_width = min(min_width, 600)
-    return (f"<div style='margin-top:{FIG_TOP - 8}px'>" + fit_table(hdr, body, uid, maps_at=1, min_width=min_width, cell_pad="9px 6px" if EXPLORING else "9px 8px") + "</div>"
+    return (f"<div style='margin-top:{FIG_TOP - 8}px'>" + fit_table(hdr, body, uid, maps_at=1, min_width=min_width, cell_pad="9px 6px" if _DRAW.exploring else "9px 8px") + "</div>"
             + ui.legend([("".join(ui.swatch(c, 14, 12) for c in ui.pal()["ramp"]), "Lowest → highest"),
                          (ui.swatch(ui.mix(ui.ramp(.5), ui.BG, .65)), f"Faded: fewer than {SMALL} VOD maps")]))
 
@@ -731,7 +712,7 @@ def shaded_table(hdr, rows, shade, uid, min_width=760, lows=()):
                     cell["bg"], cell["fg"] = ui.shade(1 - fr if j in lows else fr, False)
             row.append(cell)
         body.append(row)
-    if EXPLORING:
+    if _DRAW.exploring:
         min_width = min(min_width, 600)
     return (f"<div style='margin-top:{FIG_TOP - 8}px'>" + fit_table(hdr, body, uid, min_width=min_width, cell_pad="9px 8px") + "</div>")
 
@@ -787,7 +768,53 @@ def stack_rows(rows, parts: list[str], tm: dict, name_w: int = 150, right_w: int
            " @container (min-width: 76px) { .cb-sq .sq1 { display: inline; } }"
            " @container (min-width: 28px) and (max-width: 75.98px) { .cb-sq .sq2 { display: inline; } }</style>")
     return (f"<div style='margin-top:{FIG_TOP - 6}px'>{out}</div>"
-            + ui.legend([(ui.swatch(c, 14, 12), lab) for c, lab in zip(cs, parts)]) + css + SR_CSS)
+            + ui.legend([(ui.swatch(c, 14, 12, border=f"1px solid {ui.RULE2}" if c == ui.TRACK else ""), lab) for c, lab in zip(cs, parts)]) + css + SR_CSS)
+
+
+def impact_colors(sure: float = 1) -> list[str]:
+    """Round Impact: a kill, a survival, a traded death, an assist (striped: when it happened is worked out, not seen; fainter the less likely), and nothing."""
+    line = ui.mix(ui.TRACK, ui.ramp(.8), .3 + .7 * sure)
+    return [ui.ramp(1), ui.ramp(.68), ui.ramp(.4), f"repeating-linear-gradient(135deg, {line} 0 1.5px, {ui.TRACK} 1.5px 4px)", ui.TRACK]
+
+
+IMPACT_KEY = ["Kill", "Survived", "Traded", "Assist (Estimated)", "None of Them"]
+
+
+def impact_rows(S: dict, order: list, tm: dict) -> str:
+    """Round Impact, a bar a player: the rounds split by what counted (a round counts once: a kill first, then a survival, then a traded death)."""
+    rows, cn = [], {}
+    for p in order:
+        v = S[p]; n = int(v["rounds"]); by = [int(v.get(f"by_{w}", 0)) for w in ("kill", "alive", "traded")]; helped = v.get("by_assist", 0); left = n - sum(by)
+        cn[p] = [str(x) if x else "" for x in by] + ["", str(left) if left else ""]           # (the last: without a kill, a survival or a trade, assists or not)
+        say = [f"{lab}: {x}" for lab, x in zip(("With a kill", "Survived without one", "Died without one, but was traded"), by)] + [
+            f"None of those: {left}" + (f", with an assist in about {helped:.1f}" if helped >= .05 else "")]; by += [helped, left - helped]
+        rows.append((p, by, f"<b style='font-weight:600'>{round(100 * v['impact'] / n)}%</b>",
+                     ui.tip(f"{p} · {n} rounds", *say, align="l"), SMALL))
+    return stack_rows(rows, IMPACT_KEY, tm, right_w=48, counts=cn, full=True, keep_right=True, cols=impact_colors())
+
+
+def impact_grid(rounds: list[dict], order: list, tm: dict) -> str:
+    """Round Impact on one map: a row a player, a column a round, each square what they did in it (the number is their kills)."""
+    cs = dict(zip(("kill", "alive", "traded", "assist", None), impact_colors())); say = {"alive": "Survived without a kill", "traded": "Died, and was traded", None: "Died without a kill or a trade"}
+    n = len(rounds); head = "".join(f"<span style='text-align:center'>{r['n']}</span>" for r in rounds); out = ""
+    for p in order:
+        did = [r["did"].get(p) for r in rounds]; yes = sum(1 if d["as"] else d.get("assist", 0) for d in did if d); of = sum(1 for d in did if d); cells = ""
+        for i, (r, d) in enumerate(zip(rounds, did)):
+            if d is None:
+                cells += "<span style='text-align:center; color:inherit'>–</span>"; continue
+            what = (f"{d['kills']} kill{'' if d['kills'] == 1 else 's'}" + (", and survived" if d["alive"] else ", then traded" if d["traded"] else "")) if d["kills"] else say[d["as"]]
+            odds = d.get("assist", 0) if d["as"] is None else 0; maybe = odds >= .1; bg = impact_colors(odds)[3] if maybe else cs[d["as"]]
+            what += (". An assist" if odds > .995 else f". Maybe an assist: {round(100 * odds)}% likely") if maybe else ""
+            edge = f"box-shadow:inset 0 0 0 1px {ui.RULE};" if d["as"] is None else ""
+            tp = ui.tip(f"{p} · Round {r['n']}", what, align="l" if i < n / 3 else "r" if i > 2 * n / 3 else "")
+            cells += (f"<span class='cb-tap cb-gy' tabindex='0' style='display:flex; align-items:center; justify-content:center; height:30px; background:{bg}; color:{ui.on(cs[d['as']])}; {edge} "
+                      f"font-size:13px; font-weight:600; animation-delay:{.1 + i * .03:.2f}s'>{d['kills'] or ''}{tp}</span>")
+        out += (f"<span class='n' style='font-size:14px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; align-self:center'>{pname(p, tm)}</span>{cells}"
+                f"<b class='cbn' style='text-align:right; font-size:14px; font-weight:600; align-self:center'>{f'{round(100 * yes / of)}%' if of else '—'}</b>")
+    return (f"<style>.fk-imp {{ grid-template-columns:120px repeat(var(--n), minmax(0,1fr)) 42px; }} @media (max-width: 640px) {{ .fk-imp {{ grid-template-columns:auto repeat(var(--n), minmax(0,1fr)) 38px; }} .fk-imp .n {{ padding-right:5px; }} }}</style>"
+            f"<div class='cb-fig fk-imp' style='--n:{n}; display:grid; gap:3px; margin-top:{FIG_TOP - 6}px'>"
+            f"<span></span><span style='display:contents; font-size:12px; color:{ui.MUTED}'>{head}</span><span></span>{out}</div>"
+            + ui.legend([(ui.swatch(c, 14, 12, border=f"1px solid {ui.RULE2}" if c == ui.TRACK else ""), lab) for c, lab in zip(impact_colors(), ["Kill (How Many)", *IMPACT_KEY[1:3], "Maybe an Assist", IMPACT_KEY[4]])]))
 
 
 # ---------------------------------------------------------------- minimaps
@@ -907,7 +934,7 @@ def minimap(name: str | None, mode: str, height: int = MAP_H, width: int = 880, 
         fig.update_yaxes(range=[y1, y0], visible=False, fixedrange=True)
         fig.update_layout(hoverlabel=dict(bgcolor=ui.INK, font_color=ui.PANEL), margin=dict(l=0, r=0, t=0, b=0), meta={"cbmm": [asp, h_], "cbart": True})
         if names:                                          # they go down first, so anything drawn after lies over them
-            box, px_w = (x0, y0, x1, y1), min(width, h_ * asp, 669 if EXPLORING else width)
+            box, px_w = (x0, y0, x1, y1), min(width, h_ * asp, 669 if _DRAW.exploring else width)
             for q in _name_sets(a, mode, box, px_w):
                 fig.add_scatter(x=q["x"], y=q["y"], mode="text", text=q["text"], hoverinfo="skip", showlegend=False,
                                 textfont=dict(color=M.ink, size=q["size"], family=f"{ui.FONT}, {q['cls']}"))
@@ -1462,9 +1489,9 @@ def switches(figure: str, title: str, head: str, rows: list, note: str = "") -> 
                 f"<button type='button' data-cbonly='{c}' aria-label='Show only {_plain(nm)}'>Only</button></div>")
     # (ticked means switched off: the page holds on to a box it was given ticked, so all start clear, and showing)
     off = "".join(f" .cb-sw:has(input[data-cbc='{c}']:checked) .cb-sw-f .{c} {{ display:none !important; }}" for c, *_ in rows)
-    css = (f"<style>{off} .cb-sw-h {{ display:flex; align-items:baseline; gap:16px; margin-top:22px; padding-bottom:8px; border-bottom:1px solid {ui.STEEL}; font-size:12px; font-weight:600; letter-spacing:.8px; text-transform:uppercase; }}"
-           f" .cb-sw-h .r {{ margin-left:auto; font-size:11px; letter-spacing:.4px; color:{ui.MUTED}; padding-right:64px; }}"
-           f" .cb-sw button {{ font:inherit; font-size:12.5px; font-weight:500; letter-spacing:0; text-transform:none; color:{ui.INK}; background:transparent; border:1px solid {ui.RULE2}; border-radius:0; padding:4px 10px; cursor:pointer; }}"
+    css = (f"<style>{off} .cb-sw-h {{ display:flex; align-items:baseline; gap:16px; margin-top:22px; padding-bottom:8px; border-bottom:1px solid {ui.STEEL}; {ui.LIST}; }}"
+           f" .cb-sw-h .r {{ margin-left:auto; font-size:12.5px; font-weight:500; color:{ui.MUTED}; padding-right:64px; }}"
+           f" .cb-sw button {{ font:inherit; font-size:12.5px; font-weight:500; color:{ui.INK}; background:transparent; border:1px solid {ui.RULE2}; border-radius:0; padding:4px 10px; cursor:pointer; }}"
            f" .cb-sw button:hover {{ border-color:{ui.INK}; }} .cb-sw button:focus-visible {{ outline:2px solid {ui.INK}; outline-offset:1px; }} .cb-sw-h button {{ visibility:hidden; margin:-6px 0; }} .cb-sw:has(input[data-cbc]:checked) .cb-sw-h button {{ visibility:visible; }}"
            f" .cb-sw-r {{ display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:12px; border-bottom:1px solid {ui.RULE}; }}"
            " .cb-sw-r label { display:grid; grid-template-columns:18px minmax(0,150px) minmax(24px,1fr) 56px; align-items:center; gap:12px; min-height:42px; cursor:pointer; position:relative; font-size:15px; }"
@@ -1484,13 +1511,13 @@ def lists_css() -> str:
             f" .cb-pk-h span {{ color:{ui.MUTED}; font-size:13px; }} .cb-cm {{ padding:16px 18px 18px; background:{ui.GLASS}; border:1px solid {ui.RULE2}; margin-top:8px; }}"
            f" .cb-cls {{ display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, 250px), 1fr)); gap:26px 34px; margin-top:22px; }}"
            f" .cb-cl {{ min-width:0; --v:34px; }} .cb-cl-r {{ position:relative; display:grid; align-items:center; column-gap:12px; min-height:38px; border-bottom:1px solid {ui.RULE}; font-size:15px; }}"
-           f" .cb-cl-r.hd {{ min-height:0; padding-bottom:8px; border-bottom:1px solid {ui.STEEL}; font-size:12px; font-weight:600; letter-spacing:.8px; text-transform:uppercase; color:{ui.INK}; align-items:end; }}"
-           f" .cb-cl .cb-cl-r.hd .v {{ font-weight:600; font-size:11px; letter-spacing:.4px; line-height:1.25; white-space:normal; color:{ui.MUTED}; }}"
+           f" .cb-cl-r.hd {{ min-height:0; padding-bottom:8px; border-bottom:1px solid {ui.STEEL}; {ui.LIST}; color:{ui.INK}; align-items:end; }}"
+           f" .cb-cl .cb-cl-r.hd .v {{ font-weight:500; font-size:12px; line-height:1.25; white-space:normal; color:{ui.MUTED}; }}"
            " .cb-cl-r .n { min-width:0; overflow-wrap:anywhere; line-height:1.25; padding:4px 0; } .cb-cl-r .v { text-align:right; font-variant-numeric:tabular-nums; font-weight:600; white-space:nowrap; }"
-           f" .cb-cl-r .v + .v {{ font-weight:400; color:{ui.MUTED}; }} .cb-cl-r.hd .v + .v {{ font-weight:600; }}"
+           f" .cb-cl-r .v + .v {{ font-weight:400; color:{ui.MUTED}; }} .cb-cl-r.hd .v + .v {{ font-weight:500; }}"
            f" .cb-cl-r .b {{ height:8px; background:{ui.TRACK}; }} .cb-cl-r .b i {{ display:block; height:100%; }}"
            " @media (max-width: 760px) { .cb-cm { padding:14px 8px 16px; } .cb-cls { gap:20px; margin-top:18px; } .cb-cls.two { grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:16px; }"
-           " .cb-cl-r { font-size:14px; min-height:36px; column-gap:9px; } .cb-cls.two .hd { font-size:11px; letter-spacing:.4px; } }</style>")
+           " .cb-cl-r { font-size:14px; min-height:36px; column-gap:9px; } .cb-cls.two .hd { font-size:13px; } }</style>")
 
 
 def callout_lists(lists: list, top: int = 26, least: int = 0) -> str:
@@ -1548,7 +1575,7 @@ def by_callout(a: dict, mode: str, who: str, won, lost, hills=None, sites=None, 
         return "".join(f"<div class='cb-tap cb-bc-r' tabindex='0'><span data-sc>{nm(i)}</span><span class='v' style='{'color:' + M.a if bad else ''}'>{show[i][0]}–{show[i][1]}</span>"
                        f"{ui.tip(nm(i), f'Won {show[i][0]}, lost {show[i][1]} there', align='r')}</div>" for i in ids)
     none = f"<div class='cb-bc-r' style='color:{ui.MUTED}; font-size:13px'>%s</div>"
-    lab = f"font-size:12px; font-weight:600; letter-spacing:1.2px; text-transform:uppercase; color:{ui.INK}; padding-bottom:8px; border-bottom:1px solid {ui.STEEL}"
+    lab = f"{ui.LIST}; color:{ui.INK}; padding-bottom:8px; border-bottom:1px solid {ui.STEEL}"
     ui.html(f"<div class='cb-bc'><div class='cb-bc-m'>{pick_head(f'{len(won)} kills, {len(lost)} deaths{when}', f'A spot needs {least} fights')}{m_}</div>"
             f"<div class='cb-bc-l'><div><div style='{lab}'>Best Spots</div>{rows(best, False) or none % 'None won more than lost yet'}</div>"
             f"<div><div style='{lab}'>Where to Catch Them</div>{rows(worst, True) or none % 'Nowhere they lose more than they win'}</div></div></div>"
@@ -1851,7 +1878,7 @@ def h2h_grid(PL, H, tm: dict, O=None, vs=None, team=None, OL=None, CL=None):
                     f"<span class='cbn' style='display:block; font-size:10px; opacity:.8; margin-top:1px'>of {ab + ba}</span>{tp}</td>")
         trs += (f"<tr><th style='text-align:left; padding:6px 10px 6px 0; font-size:14px; font-weight:600; white-space:nowrap'>"
                 f"<span style='display:inline-flex; align-items:center'>{pname(a, tm)}</span></th>{tds}</tr>")
-    lab = f"font-size:11px; font-weight:600; letter-spacing:1px; text-transform:uppercase; color:{ui.MUTED}"
+    lab = f"font-size:12.5px; font-weight:500; color:{ui.MUTED}"
     return (GRID_CSS + f"<div class='cb-pg' style='overflow-x:auto; margin-top:{FIG_TOP - 6}px'><table style='width:100%; min-width:{120 + 70 * len(CL)}px; border-collapse:separate; "
             f"border-spacing:3px; table-layout:fixed; --n:{len(CL)}'><colgroup><col style='width:120px'></colgroup><thead>"
             f"<tr><th style='text-align:left; padding:0 0 2px; {lab}'><span style='white-space:nowrap'>Player ↓</span></th><th colspan='{len(CL)}' style='text-align:center; padding:0 0 2px; {lab}'>"
@@ -2051,7 +2078,7 @@ def _watch_palette() -> dict:
     return p_
 
 
-def watch(url: str, moments: dict, team_names: dict, key: str, title: str = "Watch", top: int = 56, *lines, story: dict | None = None) -> bool:
+def watch(url: str, moments: dict, team_names: dict, key: str, title: str = "Watch", top: int = 56, *lines, story: dict | None = None, link: str = "", at: int = 0) -> bool:
     """A map's video (a YouTube link, Unlisted is fine) with its moments beside it: click one and the video jumps there,
     without the page reloading (the player and the list live in one embedded panel, since a Streamlit button would
     redraw the page and restart the video). Tabs pick the kind of moment (rounds, clutches, hills, plants…, in the
@@ -2060,7 +2087,9 @@ def watch(url: str, moments: dict, team_names: dict, key: str, title: str = "Wat
     itself to its content. Returns False (and draws nothing) when the link isn't a YouTube video.
     story: {"T": seconds, "lines": {"A": [(t, score)], "B": [...]}, "final": {"A": score, "B": score}}: the Match Story,
     a score line under the video with the score along the way written above it, the picked tab's moments marked along
-    it and a playhead; click it to jump there, or drag along it to scrub (it then stands in for the time bar)."""
+    it and a playhead; click it to jump there, or drag along it to scrub (it then stands in for the time bar).
+    link: the map's id, for the Copy Link button: the Film Room's address with that map and the second the video is on. at: the second to start
+    from, when somebody opens such a link."""
     import json
     import streamlit.components.v1 as components
     vid = yt_id(url)
@@ -2073,9 +2102,10 @@ def watch(url: str, moments: dict, team_names: dict, key: str, title: str = "Wat
     font = getattr(ui, "FONT", "Hanken Grotesk, sans-serif")
     fam = font.split(",")[0].strip().strip("'\"")
     ch = [{**c, "title": tc(c.get("title")), "sub": tc(c.get("sub"))} for c in ch]
+    at = max(0, int(at or 0)); at = 0 if story and at >= story["T"] else at             # (a second past the end is no second)
     data_ = json.dumps({"vid": vid, "groups": groups, "ch": ch, "kills": kills, "story": story,
                         "teams": {t: team_names.get(t) or f"Team {t}" for t in ("A", "B")},
-                        "tcol": st.session_state.get("_team_col") or map_team(), "pal": pal})
+                        "tcol": st.session_state.get("_team_col") or map_team(), "pal": pal, "link": link, "at": at})
     ui.html(h2(title, right=f"{len(ch)} Moments · {len(kills)} Kills", top=top)
             + intro(*(lines or ("Skip to certain moments below.",)))
             + "<div style='height:12px'></div>" if title else f"<div style='height:{top}px'></div>")          # (no title: the page around it has one)
@@ -2117,7 +2147,7 @@ body{padding:0 2px 6px 0}
 .veil.off{opacity:0}
 .veil .vp{width:64px;height:64px;border:2px solid rgba(255,255,255,.9);border-radius:50%;display:flex;align-items:center;justify-content:center}
 .veil .vp:after{content:'';margin-left:5px;border-style:solid;border-width:11px 0 11px 18px;border-color:transparent transparent transparent #fff}
-.veil .vt{font-size:13px;letter-spacing:1.4px;text-transform:uppercase;font-weight:600;opacity:.9}
+.veil .vt{font-size:15px;font-weight:500;opacity:.92}
 .ctl{display:flex;flex-wrap:wrap;align-items:center;gap:6px 6px;margin-top:8px}
 .ctl .b{padding:6px 11px;font-size:13px} .ctl .tm{margin-left:auto;font-variant-numeric:tabular-nums;color:var(--muted);font-size:13px}
 .seek{width:100%;margin:10px 0 0;accent-color:var(--ink);height:18px;cursor:pointer;display:block}
@@ -2175,14 +2205,14 @@ __CTL__
 .dot{width:9px;height:9px;border-radius:50%;flex:none}
 .empty{color:var(--muted);padding:16px 6px;font-size:13px}
 .note{color:var(--muted);font-size:13px;margin-top:8px}
-.now-line{font-size:12px;letter-spacing:.6px;text-transform:uppercase;color:var(--muted);font-weight:600;margin:10px 0 0}
+.now-line{font-size:13.5px;color:var(--muted);font-weight:500;margin:10px 0 0}
 .story{position:relative;margin-top:12px;cursor:pointer;user-select:none;-webkit-user-select:none;touch-action:pan-y}
 .story svg{display:block;width:100%;overflow:visible}
-.sto-h{display:flex;justify-content:space-between;align-items:baseline;gap:6px 16px;flex-wrap:wrap;font-size:12px;letter-spacing:.6px;text-transform:uppercase;color:var(--muted);font-weight:600}
-.sto-h .k{display:inline-flex;align-items:center;gap:6px;margin-left:14px;text-transform:none;letter-spacing:0;font-size:13px;font-weight:500;color:var(--ink)}
+.sto-h{display:flex;justify-content:space-between;align-items:baseline;gap:6px 16px;flex-wrap:wrap;font-size:13.5px;color:var(--muted);font-weight:500}
+.sto-h .k{display:inline-flex;align-items:center;gap:6px;margin-left:14px;font-size:13px;font-weight:500;color:var(--ink)}
 .sto-h .k i{display:inline-block;width:14px;height:3px}
 .sto-tip{position:absolute;top:var(--tipy,22px);transform:translateX(-50%);background:var(--ink);color:var(--bg);font-size:12px;padding:2px 6px;pointer-events:none;white-space:nowrap;display:none}
-.now-line b{color:var(--ink);letter-spacing:0;text-transform:none;font-size:14px;margin-left:8px}
+.now-line b{color:var(--ink);font-size:14px;margin-left:8px}
 /* ---- full screen on a phone: the video as big as the screen allows, on the app's own background (as on a computer), with
    the controls floating over it (tap to show or hide them). Opening the moments slides the video over to the left, so the
    column at the right covers little or none of it. Held upright, the panel itself is turned, so it works with the phone's
@@ -2220,9 +2250,15 @@ html.phfs{background:var(--bg)} html.phfs body{padding:0;background:var(--bg)} h
 #vwrap.ph .side .t{font-size:12px} #vwrap.ph .side .ti{font-size:13.5px} #vwrap.ph .side .su{font-size:12px}
 .jump{position:absolute;z-index:4;top:50%;transform:translate(-50%,-50%);padding:10px 16px;background:rgba(6,10,20,.6);color:#fff;font-weight:600;font-size:15px;opacity:0;pointer-events:none;transition:opacity .2s}
 .jump.show{opacity:1}
+/* the keys that work it, for a computer */
+.keys{display:none;flex-wrap:wrap;gap:6px 18px;margin-top:12px;font-size:12.5px;color:var(--muted)} .keys span{display:inline-flex;align-items:center;gap:7px}
+.keys kbd{font:inherit;font-size:11.5px;line-height:1;color:var(--ink);border:1px solid var(--rule2);border-radius:2px;padding:4px 6px;min-width:22px;text-align:center}
+.keys span kbd + kbd{margin-left:-4px}
+@media (hover:hover) and (pointer:fine){ .keys{display:flex} }
+#blink{display:none} .links #blink{display:inline-block;min-width:88px} #vwrap.ph #blink{display:none}
 @media (pointer:coarse){ .ctl .b{min-height:38px} .seg .tab{min-height:38px} }
 </style></head><body>
-<div id="vwrap"><div id="gnd">__AIR__</div><div class="vid" id="vid"><div id="player"></div><div class="veil" id="veil"><span class="vp"></span><span class="vt" id="veilt">Play</span></div><div class="shield" id="shield" title="Play or Pause"></div><div class="jump" id="jump"></div></div><div class="ctl"><button class="b" id="bplay">Play</button><button class="b" id="bback">− 10s</button><button class="b" id="bfwd">+ 10s</button><button class="b" id="bmute">Mute</button><button class="b" id="bfull">Full Screen</button><button class="b fsonly" id="bside">Hide Moments</button><span class="tm"><span id="tm">0:00</span><span class="sc" id="tsc" style="display:none"></span></span></div><input class="seek" id="seek" type="range" min="0" max="1000" value="0" step="1" aria-label="Video time"><div class="story" id="story" style="display:none"></div></div><div class="now-line" id="nowl"></div><div class="note" id="note"></div>
+<div id="vwrap"><div id="gnd">__AIR__</div><div class="vid" id="vid"><div id="player"></div><div class="veil" id="veil"><span class="vp"></span><span class="vt" id="veilt">Play</span></div><div class="shield" id="shield" title="Play or Pause"></div><div class="jump" id="jump"></div></div><div class="ctl"><button class="b" id="bplay">Play</button><button class="b" id="bback">− 10s</button><button class="b" id="bfwd">+ 10s</button><button class="b" id="bmute">Mute</button><button class="b" id="bfull">Full Screen</button><button class="b" id="blink">Copy Link</button><button class="b fsonly" id="bside">Hide Moments</button><span class="tm"><span id="tm">0:00</span><span class="sc" id="tsc" style="display:none"></span></span></div><input class="seek" id="seek" type="range" min="0" max="1000" value="0" step="1" aria-label="Video time"><div class="story" id="story" style="display:none"></div></div><div class="now-line" id="nowl"></div><div class="keys" aria-label="Keyboard shortcuts"><span><kbd>Space</kbd>Play or Pause</span><span><kbd>←</kbd><kbd>→</kbd>5 Seconds</span><span><kbd>↑</kbd><kbd>↓</kbd>Moments</span><span><kbd>F</kbd>Full Screen</span><span><kbd>M</kbd>Mute</span></div><div class="note" id="note"></div>
 <div class="side" id="side"><div class="bar"><div class="seg" id="tabs"></div><select id="who" hidden></select><div class="dd" id="whodd" style="display:none"><button class="dd-b" id="whob" type="button" aria-haspopup="listbox"><span id="whol">Every Kill</span><i>▾</i></button><div class="dd-m" id="whom" role="listbox"></div></div></div><div class="list" id="list"></div></div>
 <script>
 const D = __DATA__;
@@ -2231,7 +2267,9 @@ for (const [k,v] of Object.entries(D.pal)) if (typeof v === 'string') document.d
 const mmss = t => { t = Math.max(0, Math.round(t)); return Math.floor(t/60) + ':' + String(t%60).padStart(2,'0'); };
 const groups = (D.groups && D.groups.length ? D.groups : [...new Set(D.ch.map(c => c.group))]).slice(); if (D.kills.length) groups.push('Kills');
 const count = g => g === 'Kills' ? D.kills.length : D.ch.filter(c => c.group === g).length;
-let tab = groups[0] || 'Kills', player = null, ready = false, rows = [], pending = null;
+let tab = groups[0] || 'Kills', player = null, ready = false, rows = [], pending = null, begun = false;
+// where the video is: until it has played, the second a link asked for
+const pos = () => !begun && D.at ? D.at : player.getCurrentTime();
 const tabs = document.getElementById('tabs'), list = document.getElementById('list'), who = document.getElementById('who'), side = document.getElementById('side');
 const players = [...new Set(D.kills.flatMap(k => [k.k, k.v]))].sort();
 function esc(s){ return String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
@@ -2278,7 +2316,7 @@ function go(c){ document.getElementById('nowl').innerHTML = 'Playing<b>' + esc(c
   player.seekTo(c.t, true); if (!playing) player.playVideo(); setTimeout(mark, 300); }
 function mark(){
   if (!ready || !player.getCurrentTime) return;
-  const now = player.getCurrentTime(); let best = -1;
+  const now = pos(); let best = -1;
   rows.forEach((c,i) => { if (c.t <= now + 0.5) best = i; });
   list.querySelectorAll('.row').forEach((r,i) => r.classList.toggle('now', i === best));
 }
@@ -2290,14 +2328,29 @@ function veil(state){
   if (state === 1 || state === 3) { v.classList.add('off'); return; }
   v.classList.remove('off');
   document.getElementById('veilt').textContent = state === 2 ? 'Paused · ' + mmss(player.getCurrentTime ? player.getCurrentTime() : 0)
-    : state === 0 ? 'Watch Again' : 'Play';
+    : state === 0 ? 'Watch Again' : D.at && !begun ? 'Play From ' + mmss(D.at) : 'Play';
 }
 // the video's own buttons
 const $ = id => document.getElementById(id);
-function toggle(){ if (!ready) { pending = pending ?? 0; return; } (player.getPlayerState && player.getPlayerState() === 1) ? player.pauseVideo() : player.playVideo(); }
+function toggle(){ if (!ready) { pending = pending ?? D.at; return; } const s = player.getPlayerState ? player.getPlayerState() : -1;
+  if (s === 0 && D.at) player.seekTo(0, true);                                             // (again from the top, not from the linked second)
+  s === 1 ? player.pauseVideo() : player.playVideo(); }
+// back or on by d seconds. Pressed again before the video has caught up, it counts from where the last press was going
+let aim = 0, aimAt = 0;
+function nudge(d){ if (!ready) return; const now = Date.now(), end = player.getDuration ? player.getDuration() : 0;
+  aim = Math.max(0, (now - aimAt < 900 ? aim : pos()) + d); if (end) aim = Math.min(aim, end - 1); aimAt = now; player.seekTo(aim, true); }
+function flash(txt, x){ const j = $('jump'); j.textContent = txt; j.style.left = x; j.classList.add('show'); clearTimeout(j._t); j._t = setTimeout(() => j.classList.remove('show'), 500); }
 $('shield').onclick = ev => mode === 'ph' ? tapped(ev) : toggle(); $('bplay').onclick = toggle;
-$('bback').onclick = () => { if (ready) player.seekTo(Math.max(0, player.getCurrentTime() - 10), true); };
-$('bfwd').onclick = () => { if (ready) player.seekTo(player.getCurrentTime() + 10, true); };
+$('bback').onclick = () => nudge(-10); $('bfwd').onclick = () => nudge(10);
+document.querySelectorAll('.b').forEach(b => b.addEventListener('click', ev => { if (ev.detail) b.blur(); }));      // clicked with a mouse: Space is the video's again
+// a link to this second: the Film Room's own address, with the map and the time
+function linkNow(){ let L = location; try { L = window.parent.location; } catch (e) {}
+  return L.origin + L.pathname.replace('/~/+', '').replace(/[^\/]*$/, '') + 'Film_Room?map=' + encodeURIComponent(D.link) + '&at=' + Math.floor(ready ? pos() : D.at); }
+if (D.link) document.body.classList.add('links');
+$('blink').onclick = async () => { const t = linkNow(), b = $('blink'); let ok = false;
+  for (const w of [window, window.parent]) { if (ok) break; try { await w.navigator.clipboard.writeText(t); ok = true; } catch (e) {} }
+  if (!ok) { const a = document.createElement('textarea'); a.value = t; a.style.cssText = 'position:fixed;left:0;top:0;opacity:0'; vidEl.appendChild(a); a.select(); try { ok = document.execCommand('copy'); } catch (e) {} a.remove(); }
+  b.textContent = ok ? 'Copied ' + mmss(+t.split('at=')[1]) : 'Can’t Copy'; clearTimeout(b._t); b._t = setTimeout(() => b.textContent = 'Copy Link', 1800); };
 $('bmute').onclick = () => { if (!ready) return; if (player.isMuted()) { player.unMute(); $('bmute').textContent = 'Mute'; } else { player.mute(); $('bmute').textContent = 'Unmute'; } };
 // No captions, whatever somebody's own YouTube setting is. YouTube can bring them in a while after the video starts, and tells (onApiChange):
 // they're taken out again each time, but not over and over
@@ -2357,8 +2410,7 @@ vidEl.addEventListener('pointerdown', ev => { if (mode === 'ph' && !ev.target.cl
 function tapped(ev){                                                                      // tap: controls on or off. Twice at a side: 10 seconds back or on
   const r = $('shield').getBoundingClientRect(), f = turned() ? (ev.clientY - r.top) / r.height : (ev.clientX - r.left) / r.width, now = Date.now();
   if (now - lastTap < 320 && ready && (f < .35 || f > .65)) {
-    const d = f < .5 ? -10 : 10; player.seekTo(Math.max(0, player.getCurrentTime() + d), true); lastTap = now;
-    const j = $('jump'); j.textContent = d < 0 ? '− 10s' : '+ 10s'; j.style.left = d < 0 ? '18%' : '82%'; j.classList.add('show'); clearTimeout(j._t); j._t = setTimeout(() => j.classList.remove('show'), 500);
+    const d = f < .5 ? -10 : 10; nudge(d); lastTap = now; flash(d < 0 ? '− 10s' : '+ 10s', d < 0 ? '18%' : '82%');
     awake(); return; }
   lastTap = now;
   if (!vidEl.classList.contains('noside')) { moments(false); return; }
@@ -2379,6 +2431,34 @@ vidEl.addEventListener('click', ev => { if (mode === 'ph' && ev.target === vidEl
 document.addEventListener('fullscreenchange', () => { const el = document.fullscreenElement;
   setMode(!el ? '' : el === vidEl ? 'fs' : 'ph'); if (el && el !== vidEl) landscape(); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && own && own.hasAttribute('data-cbv-solo')) solo(false); });
+// the keyboard: Space (or K) plays and pauses, left and right move 5 seconds (J and L 10), up and down go through the moments in the list,
+// F is full screen and M is mute
+function step(d){ const now = (Date.now() - aimAt < 900 ? aim : pos()) + .5; let i = -1; rows.forEach((c, n) => { if (c.t <= now) i = n; });
+  i = d > 0 ? i + 1 : i >= 0 && now - rows[i].t > 3 ? i : i - 1; if (!rows[i]) return; aim = rows[i].t; aimAt = Date.now(); go(rows[i]); setTimeout(nowInSight, 350); }
+const KEY = {' ': toggle, k: toggle, ArrowLeft: () => { nudge(-5); flash('− 5s', '18%'); }, ArrowRight: () => { nudge(5); flash('+ 5s', '82%'); },
+  j: () => { nudge(-10); flash('− 10s', '18%'); }, l: () => { nudge(10); flash('+ 10s', '82%'); }, ArrowUp: () => step(-1), ArrowDown: () => step(1),
+  f: () => $('bfull').click(), m: () => $('bmute').click()};
+const keyOf = e => e.key && e.key.length === 1 ? e.key.toLowerCase() : e.key;
+function keyed(e){ const k = keyOf(e), fn = KEY[k];
+  if (!fn || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || (e.repeat && !k.startsWith('Arrow') && k !== 'j' && k !== 'l')) return;
+  e.preventDefault(); if (ready || k === ' ' || k === 'k') fn(); awake(); }
+document.addEventListener('keydown', e => { const t = e.target;
+  if (dd.contains(t) || (t.closest('.b,.tab') && (e.key === ' ' || e.key === 'Enter') && t.matches(':focus-visible')) || (t === sk && e.key.startsWith('Arrow'))) return;
+  keyed(e); });
+// and just the same while the page around it has the keyboard (nobody has clicked on the video, or they've clicked somewhere else since), as long as
+// some of the video is on the screen. What's being used on the page keeps its own keys: a box being typed in, all of them; a menu, a slider or a row
+// of choices, the arrows; a button or a link, Space. Space and the arrows also scroll a page, so those are the video's once it has been played, and
+// up and down only while the middle of the video is in sight
+if (own && matchMedia('(pointer: fine)').matches) { const P = own.ownerDocument;
+  const up = e => { if (!own.isConnected) { P.removeEventListener('keydown', up); return; }
+    const k = keyOf(e), arrow = /^Arrow/.test(k), a = P.activeElement, H = P.documentElement.clientHeight, r = own.getBoundingClientRect(), h = $('vid').offsetHeight, mid = r.top + h / 2;
+    if (!KEY[k] || r.top + h < 60 || r.top > H - 60 || ((arrow || k === ' ') && !begun) || ((k === 'ArrowUp' || k === 'ArrowDown') && (mid < 0 || mid > H))) return;
+    if (a && a !== P.body && a !== own) {
+      if (a.isContentEditable || a.matches('textarea, select, [role=textbox], input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=button])')) return;
+      if (arrow && a.closest('[role=listbox], [role=menu], [role=slider], [role=radiogroup], [role=tablist], [role=combobox], [role=radio], input')) return;
+      if (k === ' ' && a.closest('button, a, summary, input, [role=button], [role=radio], [role=tab], [role=option]')) return; }
+    keyed(e); if (k === 'f') window.focus(); };
+  P.addEventListener('keydown', up); window.addEventListener('pagehide', () => P.removeEventListener('keydown', up)); }
 $('bside').onclick = () => moments(vidEl.classList.contains('noside'));
 $('bfull').onclick = () => {
   if (!mode) { pageH = document.body.scrollHeight; const m = PHONE && own && own.ownerDocument.querySelector('[data-testid="stMain"]'); pageY = m ? m.scrollTop : null; }
@@ -2392,12 +2472,12 @@ let dragging = false;
 const sk = $('seek');
 sk.addEventListener('input', () => { dragging = true; const d = player && player.getDuration ? player.getDuration() : 0; if (d) $('tm').textContent = mmss(sk.value / 1000 * d) + ' / ' + mmss(d); });
 sk.addEventListener('change', () => { const d = player && player.getDuration ? player.getDuration() : 0; if (ready && d) player.seekTo(sk.value / 1000 * d, true); dragging = false; });
-setInterval(() => { if (ready && !dragging && player.getDuration && player.getDuration()) sk.value = Math.round(1000 * player.getCurrentTime() / player.getDuration()); }, 500);
+setInterval(() => { if (ready && !dragging && player.getDuration && player.getDuration()) sk.value = Math.round(1000 * pos() / player.getDuration()); }, 500);
 // the clock, and beside it the score at that moment (on maps with a Match Story)
 function showTime(t){ const d = player && player.getDuration ? player.getDuration() : 0; $('tm').textContent = mmss(t) + (d ? ' / ' + mmss(d) : '');
   const sc = D.story && D.story.lines ? scoreAt(t) : null, el = $('tsc'); if (!sc) return;
   el.style.display = ''; el.innerHTML = `<span style="color:${tcolText('A')}">${sc.A}</span>–<span style="color:${tcolText('B')}">${sc.B}</span>`; }
-setInterval(() => { if (ready && player.getCurrentTime && !dragging) showTime(player.getCurrentTime()); }, 500);
+setInterval(() => { if (ready && player.getCurrentTime && !dragging) showTime(pos()); }, 500);
 // the Match Story: each team's score through the map, the score along the way written above the lines, the picked
 // tab's moments along the bottom, and a playhead. Click it to jump (a few seconds early), or drag along it to scrub
 const story = document.getElementById('story'); let SW = 0;
@@ -2482,7 +2562,7 @@ story.addEventListener('pointercancel', () => { drag = null; dragging = false; s
 story.addEventListener('mouseleave', () => { if (!drag) hoverOff(); });
 function setPlayhead(t){ const ph = document.getElementById('ph'); if (!ph) return;
   const x = Math.min(SW, t / Math.max(D.story.T, 1) * SW); ph.setAttribute('x1', x); ph.setAttribute('x2', x); ph.style.display = ''; }
-function playhead(){ if (dragging || !ready || !player.getCurrentTime) return; setPlayhead(player.getCurrentTime()); }
+function playhead(){ if (dragging || !ready || !player.getCurrentTime) return; setPlayhead(pos()); }
 setInterval(playhead, 500);
 window.addEventListener('resize', () => { place(); if (Math.abs((story.clientWidth || 0) - SW) > 4) drawStory(); });
 // the video on top at full width, the moments under it; the panel's frame takes the content's height
@@ -2494,14 +2574,14 @@ window.addEventListener('resize', fit); try { new ResizeObserver(fit).observe(do
 window.onYouTubeIframeAPIReady = function(){
   // no YouTube controls: the buttons under the video and the Match Story do that job, and the clear shield over the
   // video keeps YouTube's title and control bars from popping up on hover or on every jump
-  player = new YT.Player('player', {videoId: D.vid, playerVars: {rel:0, playsinline:1, modestbranding:1, controls:0, disablekb:1, iv_load_policy:3, fs:0},
+  player = new YT.Player('player', {videoId: D.vid, playerVars: {rel:0, playsinline:1, modestbranding:1, controls:0, disablekb:1, iv_load_policy:3, fs:0, ...(D.at ? {start: D.at} : {})},
     events: {onReady: () => { ready = true; if (pending !== null) { player.seekTo(pending, true); player.playVideo(); } },
-             onStateChange: e => { document.getElementById('bplay').textContent = e.data === 1 ? 'Pause' : 'Play'; veil(e.data); awake(); if (e.data === 1) { capN = 0; [400, 1500, 4000].forEach(w => setTimeout(noCaps, w)); } },
+             onStateChange: e => { if (e.data === 1) begun = true; document.getElementById('bplay').textContent = e.data === 1 ? 'Pause' : 'Play'; veil(e.data); awake(); if (e.data === 1) { capN = 0; [400, 1500, 4000].forEach(w => setTimeout(noCaps, w)); } },
              onApiChange: () => setTimeout(() => { try { if ((player.getOptions() || []).includes('captions')) noCaps(); } catch (e) {} }, 320),
              onError: e => { document.getElementById('note').textContent = 'YouTube Couldn\'t Play This Video Here (Error ' + e.data + '). Check It Is Unlisted or Public and That Embedding Is Allowed.'; fit(); }}});
 };
 const s = document.createElement('script'); s.src = 'https://www.youtube.com/iframe_api'; document.head.appendChild(s);
-drawTabs(); drawList(); fit(); setTimeout(fit, 300); setTimeout(fit, 1500);
+veil(-1); drawTabs(); drawList(); fit(); setTimeout(fit, 300); setTimeout(fit, 1500);
 </script></body></html>"""
 
 
@@ -2955,8 +3035,8 @@ def _net_svg(uid, W, layers, edges, col, sizes, lab_fs, r_max, top_n=3):
                          f"<text x='{lx:.1f}' y='{ly:.1f}' text-anchor='{anchor_}' font-size='{lab_fs}' font-weight='600' fill='{ui.INK}' "
                          f"paint-order='stroke' stroke='{ui.BG}' stroke-width='4' stroke-linejoin='round'>{p}</text>"
                          f"<title>{p} · {title}: {int(sizes.get((li, p), 0))}</title></g>")
-        nodes.append(f"<text x='{xs[li]:.1f}' y='18' text-anchor='middle' font-size='{lab_fs - 4}' font-weight='600' letter-spacing='1.2' "
-                     f"fill='{ui.MUTED}'>{title.upper()}</text>")
+        nodes.append(f"<text x='{xs[li]:.1f}' y='18' text-anchor='middle' font-size='{lab_fs - 2}' font-weight='500' "
+                     f"fill='{ui.MUTED}'>{title}</text>")
     return (f"<svg viewBox='0 0 {W} {H:.0f}' width='100%' style='display:block; overflow:visible; font-family:inherit'>"
             f"<defs>{''.join(defs)}</defs><g>{''.join(paths)}</g>{''.join(nodes)}</svg>")
 
@@ -2996,7 +3076,7 @@ def top_links(items, n: int = 4) -> str:
         return ""
     cells = "".join(f"<div style='display:flex; justify-content:space-between; gap:12px; padding:7px 0; border-bottom:1px solid {ui.RULE}'>"
                     f"<span>{t}</span><span class='cbn' style='font-weight:600'>{c}</span></div>" for t, c in items)
-    return (f"<div style='margin-top:14px; font-size:12px; letter-spacing:.8px; text-transform:uppercase; color:{ui.MUTED}; font-weight:600'>Strongest Links</div>"
+    return (f"<div style='margin-top:18px; margin-bottom:4px; {ui.LIST}; color:{ui.INK}'>Strongest Links</div>"
             f"<div style='display:grid; grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); gap:0 28px; font-size:14px'>{cells}</div>")
 
 
@@ -3095,8 +3175,14 @@ def radar(axes_, vals, raw_txt, colour, who: str, role: str = "") -> str:
 
 
 # ---------------------------------------------------------------- the explorer: a menu down the left, one view at a time on the right
-EXPLORING = False      # True while a view inside the explorer draws: wide tables shrink to fit beside the menu
-_FIRST_H2 = False
+class _Drawing(threading.local):
+    """What's being drawn right now, kept apart for each visitor (every page run has its own thread): two people on the site
+    at once must not change each other's spacing."""
+    exploring = False      # True while a view inside the explorer draws: wide tables shrink to fit beside the menu
+    first_h2 = False       # its first title is still to come
+
+
+_DRAW = _Drawing()
 
 
 def _roomy(bk: str) -> str:
@@ -3185,7 +3271,6 @@ def explorer(key: str, items, title: str = "", accordion: bool = False, sections
     sections: a view with no group, or alone in one, stands as a row of its own beside the groups.
     The menu is one piece of HTML that never changes (motion.js opens the groups and lights up what's pressed at once, then presses the view's button in a
     control out of sight), so a click has only the view itself to redraw. Draw it in a part() of its own."""
-    global EXPLORING, _FIRST_H2
     vals = [f"{g}|{l}" for g, l in items]
     cur = st.session_state.get(key)
     asked = st.session_state.get("_found") == (key, cur)      # (the search box asked for this one: if it has nothing to show here, say so rather than open another without a word)
@@ -3228,7 +3313,7 @@ def explorer(key: str, items, title: str = "", accordion: bool = False, sections
         st.markdown(f"<nav class='cbx{' fold' if accordion else ''}' data-for='{q(key)}' data-p='{pc_}' data-b='{bc}' aria-label='{q(title or 'Views')}'>"
                 + (f"<div class='cbx-t'>{escape(title)}</div>" if title else "") + f"<div class='cbx-l'>{out}</div></nav>", unsafe_allow_html=True)
         st.segmented_control(title or "View", range(len(vals)), key=pk, on_change=pressed, label_visibility="collapsed")
-    EXPLORING = _FIRST_H2 = True
+    _DRAW.exploring = _DRAW.first_h2 = True
     out = body.container(key=bk)
     if miss:
         out.markdown(ui.note(f"Nothing under {escape(miss)} with these picks yet. Another player, mode or map may have it.", 0, 14), unsafe_allow_html=True)
@@ -3255,7 +3340,7 @@ def explorer_css() -> str:
 [class*="st-key-cbxp_"] {{ position:absolute !important; width:1px !important; height:1px !important; overflow:hidden !important; clip-path:inset(50%); pointer-events:none; }}
 [class*="st-key-cbxm_"] {{ gap:0 !important; }}
 .cbx {{ position:relative; border:1px solid {R2}; background:{ui.GLASS2}; color:{I}; font-size:14.5px; line-height:1.25; }}
-.cbx-t {{ padding:14px 16px 13px; border-bottom:1px solid {R2}; font-size:12px; font-weight:600; letter-spacing:1.2px; text-transform:uppercase; }}
+.cbx-t {{ padding:14px 16px 13px; border-bottom:1px solid {R2}; font-size:15px; font-weight:600; line-height:1.25; }}
 .cbx-l {{ padding:6px; }}
 .cbx button {{ all:unset; box-sizing:border-box; position:relative; display:flex; align-items:center; gap:11px; width:100%; min-height:38px; padding:8px 10px 8px 12px; cursor:pointer; -webkit-tap-highlight-color:transparent; transition:background .12s; }}
 .cbx button:hover {{ background:{tint}; }} .cbx button:focus-visible {{ outline:2px solid {I}; outline-offset:-2px; }}
@@ -3263,10 +3348,10 @@ def explorer_css() -> str:
 .cbx span {{ flex:1; min-width:0; }}
 .cbx-v::before {{ content:""; position:absolute; left:0; top:0; bottom:0; width:3px; background:var(--cb-ink); opacity:0; }}
 .cbx button.go {{ {_ON} }} .cbx .go::before {{ opacity:1; }}
-.cbx-s {{ padding:14px 12px 7px; font-size:11.5px; font-weight:600; letter-spacing:1px; text-transform:uppercase; color:{MU}; }} .cbx-s:first-child {{ padding-top:6px; }}
+.cbx-s {{ padding:14px 12px 7px; font-size:12.5px; font-weight:500; line-height:1.3; color:{MU}; }} .cbx-s:first-child {{ padding-top:6px; }}
 .cbx-v + .cbx-s {{ margin-top:8px; border-top:1px solid {ui.RULE}; }}
 .cbx-g {{ --o:0fr; --t:45deg; --d:none; --s:hidden; --hb:var(--cb-rule2); }} .cbx-g.open {{ {_OPEN} }}
-.cbx-h small {{ font-size:12.5px; color:{MU}; font-variant-numeric:tabular-nums; }}
+.cbx-h {{ gap:9px !important; }} .cbx-h svg {{ margin-right:2px; }} .cbx-h small {{ font-size:12.5px; color:{MU}; font-variant-numeric:tabular-nums; }}
 .cbx-h i {{ flex:none; width:7px; height:7px; margin:0 3px 0 1px; border:solid {MU}; border-width:0 1.5px 1.5px 0; transform:translateY(-2px) rotate(var(--t)); transform-origin:60% 60%; transition:transform .18s; }}
 .cbx-w {{ display:grid; grid-template-rows:var(--o); transition:grid-template-rows .18s ease-out; }}
 .cbx-w > div {{ position:relative; min-height:0; overflow:hidden; visibility:var(--s); transition:visibility .18s; }}
@@ -3276,7 +3361,7 @@ def explorer_css() -> str:
 [class*="st-key-cbxb_"] {{ transition:opacity .15s; }} [class*="st-key-cbxb_"][data-wait] {{ opacity:.45; }}
 [class*="st-key-cbxb_"] th {{ white-space:normal !important; }}
 /* where you are, over the view */
-.cbx-loc {{ font-size:11.5px; letter-spacing:1px; text-transform:uppercase; color:{MU}; font-weight:600; line-height:1.2; margin:2px 0 -6px; }}
+.cbx-loc {{ font-size:13px; color:{MU}; font-weight:500; line-height:1.2; margin:2px 0 -6px; }}
 .cbx-loc b {{ color:{I}; font-weight:600; }} .cbx-loc i {{ font-style:normal; margin:0 7px; }}
 [data-testid="stElementContainer"]:has(.cbx-loc) {{ margin:0 !important; }}
 /* beside its view the menu stays in sight as the page scrolls. Only there: on a phone (or one on its side) the view sits under it */
@@ -3284,11 +3369,11 @@ def explorer_css() -> str:
   .cbx-l {{ max-height:calc(100vh - 128px); overflow-y:auto; overscroll-behavior:contain; scrollbar-width:thin; }} }}
 /* a small laptop: the menu is narrow there, so its padding gives way before its words do */
 @media (min-width:1001px) and (max-width:1240px) {{ [data-testid="stHorizontalBlock"] > [data-testid="stColumn"]:has(> * [class*="st-key-cbxm_"]) {{ flex:0 0 164px !important; width:164px !important; min-width:164px !important; }}
-  [data-testid="stHorizontalBlock"] > [data-testid="stColumn"]:has(> * [class*="st-key-cbxm_"]) + [data-testid="stColumn"] {{ flex:1 1 0 !important; width:auto !important; min-width:0 !important; }} .cbx {{ font-size:14px; }} .cbx-l {{ padding:6px 5px; }} .cbx-t {{ padding:13px 13px 12px; letter-spacing:.8px; }} .cbx button {{ gap:9px; padding:8px 7px 8px 9px; }} .cbx svg {{ width:16px; height:16px; }} .cbx svg.w {{ width:26px; height:15px; margin:0 -5px; }}
-  .cbx-w .cbx-v {{ padding:6px 6px 6px 34px; font-size:13.5px; }} .cbx-w > div::before {{ left:16px; }} .cbx-s {{ padding-left:9px; letter-spacing:.6px; }} }}
+  [data-testid="stHorizontalBlock"] > [data-testid="stColumn"]:has(> * [class*="st-key-cbxm_"]) + [data-testid="stColumn"] {{ flex:1 1 0 !important; width:auto !important; min-width:0 !important; }} .cbx {{ font-size:14px; }} .cbx-l {{ padding:6px 5px; }} .cbx-t {{ padding:13px 13px 12px; }} .cbx button {{ gap:9px; padding:8px 7px 8px 9px; }} .cbx svg {{ width:16px; height:16px; }} .cbx svg.w {{ width:26px; height:15px; margin:0 -5px; }}
+  .cbx-w .cbx-v {{ padding:6px 6px 6px 34px; font-size:13.5px; }} .cbx-w > div::before {{ left:16px; }} .cbx-s {{ padding-left:9px; }} }}
 /* a phone, a phone on its side, a small tablet: the menu goes on top, a row of buttons (and the open group's views in a row under it) */
 @media (max-width:1000px) {{
-  [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] [class*="st-key-cbxm_"]) {{ flex-wrap:wrap !important; }}
+  [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] [class*="st-key-cbxm_"]) {{ flex-wrap:wrap !important; row-gap:32px !important; }}
   [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] [class*="st-key-cbxm_"]) > [data-testid="stColumn"] {{ flex:1 1 100% !important; width:100% !important; min-width:100% !important; }}
   .cbx {{ border:0; background:none; font-size:14px; }} .cbx-t {{ padding:0 0 10px; }}
   .cbx-l {{ display:flex; flex-wrap:wrap; gap:6px; padding:12px 0 0; }} .cbx-s {{ flex:1 1 100%; padding:8px 0 2px; }} .cbx-s:first-child {{ padding-top:0; }} .cbx-v + .cbx-s {{ margin-top:2px; border:0; }}
@@ -3305,8 +3390,7 @@ def explorer_css() -> str:
 
 def explored() -> None:
     """Call once the explorer's view has drawn (the page goes back to full-width tables)."""
-    global EXPLORING, _FIRST_H2
-    EXPLORING = _FIRST_H2 = False
+    _DRAW.exploring = _DRAW.first_h2 = False
 
 
 def team_legend(ms, team_of: dict) -> list:

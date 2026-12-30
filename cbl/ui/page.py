@@ -12,7 +12,7 @@ import streamlit.components.v1 as components
 
 from cbl import data
 from cbl.config import ROOT
-from cbl.ui import holiday, styles as ui
+from cbl.ui import holiday, logo, styles as ui
 
 ICON = str(ROOT / "assets" / "favicon.png")
 
@@ -66,25 +66,25 @@ def start(page_title: str) -> None:
     st.session_state["_on_scorekeeper"] = page_title in ("Scorekeeper", "Tournaments")
     with st.sidebar:
         ui.theme_switch()
-        motion(page_title == "Home")
+        motion(page_title)
 
 
 _MOTION = (ROOT / "cbl" / "ui" / "motion.js").read_text(encoding="utf-8")
 _KEEP = (ROOT / "cbl" / "ui" / "keep.js").read_text(encoding="utf-8")
 _LIVE = (ROOT / "cbl" / "ui" / "live.js").read_text(encoding="utf-8")
-_HOME = (ROOT / "cbl" / "ui" / "home.js").read_text(encoding="utf-8")
+_OWN = {t: (f"cb-{f}", (ROOT / "cbl" / "ui" / f"{f}.js").read_text(encoding="utf-8")) for t, f in (("Home", "home"), ("Players", "players"))}      # a page's own
 
 
-def motion(home: bool = False) -> None:
+def motion(title: str = "") -> None:
     """Puts cbl/ui/motion.js into the page once: figures play when scrolled into view and again when a filter changes
-    them; and cbl/ui/live.js, the figures you can play with; cbl/ui/keep.js, which keeps the styling on while a page changes;
-    and, in the holidays, cbl/ui/holiday.js, the lights and snow; and, on Home, cbl/ui/home.js, its live figures. Streamlit doesn't run scripts placed in page text, so a zero-height component adds it to the page instead."""
+    them; and cbl/ui/logo.js, Oreo at the top of the menu; and cbl/ui/live.js, the figures you can play with; cbl/ui/keep.js, which keeps the styling on while a page changes;
+    and, in the holidays, cbl/ui/holiday.js, the lights and snow; and what one page has of its own (_OWN): Home's live figures, the Players page's picks. Streamlit doesn't run scripts placed in page text, so a zero-height component adds it to the page instead."""
     season = holiday.on()
     with st.container(key="cb_motion"):
         if season:
             st.markdown(holiday.style(ui.is_dark()), unsafe_allow_html=True)
         add = "".join(f"if(!P.getElementById('{i}')){{s=P.createElement('script');s.id='{i}';s.textContent={json.dumps(js).replace('</', chr(60) + chr(92) + '/')};P.head.appendChild(s);}}"
-                      for i, js in (("cb-keep", _KEEP), ("cb-motion", _MOTION), ("cb-live", _LIVE)) + ((("cb-holiday", holiday.JS),) if season else ()) + ((("cb-home", _HOME),) if home else ()))
+                      for i, js in (("cb-keep", _KEEP), ("cb-logo", logo.JS), ("cb-motion", _MOTION), ("cb-live", _LIVE)) + ((("cb-holiday", holiday.JS),) if season else ()) + ((_OWN[title],) if title in _OWN else ()))
         components.html(f"<script>(function(){{var P=window.parent.document,s;{add}}})();</script>", height=0)
 
 

@@ -20,6 +20,8 @@ from pathlib import Path
 import pandas as pd
 import streamlit as st
 
+from cbl.ui import logo
+
 # ---------- Themes ---------- #
 # Harbour Sunrise (light): Pastel Night's crayon texture turned to dawn, in Impression, Sunrise colours.
 DAWN = dict(
@@ -201,19 +203,22 @@ html, body {{ background: {c['bg']} !important; }}   /* past the page's edge, wh
   [data-testid="stSidebar"][data-collapsed="false"] ~ div {{ pointer-events: none; }} }}   /* (a tap beside the open menu only closes it) */
 [data-testid="stSidebarContent"] {{ display: flex; flex-direction: column; }}
 [data-testid="stSidebarHeader"] {{ order: 0; }}
-[data-testid="stSidebarHeader"]::before {{ content: "CB LEAGUE"; font-family: {FONT}; font-size: 11px; font-weight: 600; letter-spacing: 2.5px;
-  color: {c['ink']}; align-self: center; margin-left: 8px; margin-right: auto; }}
+/* Oreo on the league's name: logo.js puts him up. The name in plain words is only for when that hasn't happened after a few seconds */
+.cbl {{ {logo.colors(c, dark)}; }}
+@keyframes cbLate {{ from {{ visibility: hidden; }} to {{ visibility: visible; }} }}
+[data-testid="stSidebarHeader"]:not(:has(.cbl))::before {{ content: "CB League"; font-family: {FONT}; font-size: 15px; font-weight: 500;
+  color: {c['ink']}; align-self: center; margin-left: 10px; margin-right: auto; animation: cbLate 0s 4s both; }}
 [data-testid="stSidebarHeader"] {{ display: flex; align-items: center; }}
 [data-testid="stSidebarNav"] {{ order: 1; }}
 [data-testid="stSidebarUserContent"] {{ order: 2; padding-top: 0 !important; }}
 [data-testid="stSidebarNavSeparator"] {{ display: none; }}
 /* the sidebar's groups: headed like the app's labels (small capitals, muted), with room above each */
-[data-testid="stNavSectionHeader"] {{ font-family: {FONT}; font-size: 11px !important; font-weight: 600 !important; letter-spacing: 1.4px;
-  text-transform: uppercase; color: {c['muted']} !important; margin: 18px 0 6px !important; padding: 0 10px !important; min-height: 0 !important; }}
+[data-testid="stNavSectionHeader"] {{ font-family: {FONT}; font-size: 12.5px !important; font-weight: 500 !important; line-height: 1.3 !important; letter-spacing: 0;
+  text-transform: none; color: {c['muted']} !important; margin: 18px 0 6px !important; padding: 0 10px !important; min-height: 0 !important; }}
 [data-testid="stNavSectionHeader"]:first-child {{ margin-top: 4px !important; }}
 [data-testid="stNavSectionHeader"] * {{ font-size: inherit !important; color: inherit !important; font-weight: inherit !important; }}
 [data-testid="stSidebarContent"] {{ padding: 12px 16px 32px !important; scrollbar-gutter: auto !important; }}
-[data-testid="stSidebarHeader"] {{ padding: 8px 0 14px 0 !important; margin: 0 !important; height: auto !important; min-height: 0 !important; }}
+[data-testid="stSidebarHeader"] {{ padding: 6px 0 16px 0 !important; margin: 0 !important; height: auto !important; min-height: 77px !important; box-sizing: border-box; }}
 [data-testid="stSidebarNav"], [data-testid="stSidebarNavItems"] {{ margin: 0 !important; padding: 0 !important; width: 100% !important; }}
 [data-testid="stSidebarNavItems"] li {{ margin: 0 0 2px !important; }}
 [data-testid="stSidebarNav"] a {{ border-radius: 2px; min-height: 36px; height: auto !important; padding: 0 10px !important; margin: 0 !important; display: flex; align-items: center; }}
@@ -384,8 +389,8 @@ html.cb-floating .cb-tip:not(.cb-tip-float) {{ display: none !important; }}
 .cb-row:hover {{ background: {c['navon']}; }}
 @media (max-width: 640px) {{
   [data-testid="stMainBlockContainer"] {{ padding-top: 60px; padding-left: 16px; padding-right: 16px; }}
-  [data-testid="stHeader"]::after {{ content: "CB LEAGUE"; position: absolute; left: 60px; top: 0; height: 60px; display: flex; align-items: center;
-    font-size: 11px; font-weight: 600; letter-spacing: 2.5px; color: {c['ink']}; pointer-events: none; }}
+  [data-testid="stHeader"]:not(:has(.cbl))::after {{ content: "CB League"; animation: cbLate 0s 4s both; position: absolute; left: 60px; top: 0; height: 60px; display: flex; align-items: center;
+    font-size: 15px; font-weight: 500; color: {c['ink']}; pointer-events: none; }}
   /* once the page has scrolled (motion.js marks it), the bar with the menu button frosts over, so what scrolls under it
      doesn't run through its words. The Wrapped page hides the bar itself */
   [data-testid="stHeader"]::before {{ content: ""; position: absolute; inset: 0; opacity: 0; transition: opacity .2s; pointer-events: none;
@@ -404,7 +409,7 @@ html.cb-floating .cb-tip:not(.cb-tip-float) {{ display: none !important; }}
 }}
 /* a word standing beside a picker (Player, Compare With, vs): level with the box, which has some room kept under it */
 @media (min-width: 641px) {{ .cb-by {{ position: relative; top: -8px; }} }}
-@media (max-width: 640px) {{ [class*="st-key-cb_right_"] {{ justify-content: flex-start !important; }} .cb-byr {{ text-align: left !important; margin-top: 10px; }} }}      /* buttons at the end of a title's line go under it on a phone, from the left */
+@media (max-width: 640px) {{ [class*="st-key-cb_right_"] {{ justify-content: flex-start !important; }} [class*="st-key-cb_right_"]:has([data-testid="stDownloadButton"]) {{ padding-top: 8px; }} .cb-byr {{ text-align: left !important; margin-top: 10px; }} }}      /* buttons at the end of a title's line go under it on a phone, from the left */
 /* between a phone and a full-size screen: the season picker keeps the room its words need, going under the title where there isn't any beside it */
 @media (min-width: 641px) and (max-width: 1240px) {{
   .st-key-cb_head [data-testid="stHorizontalBlock"] {{ flex-wrap: wrap !important; row-gap: 22px !important; }}
@@ -804,8 +809,15 @@ def readable(bg: str) -> tuple[str, str]:
 
 
 # ---------- building blocks ---------- #
+# How the app's small titles look, by what they're for. All in normal case: size and weight tell them apart, not capitals.
+CAP = "font-size:13.5px; font-weight:500; line-height:1.3"        # over a value, a name or a card's title (muted)
+LIST = "font-size:14px; font-weight:600; line-height:1.3"         # the head of a short list, on the line above its rows
+TAG = "font-size:11.5px; font-weight:500; line-height:1.2"        # a word in a box
+
+
 def eyebrow(text: str, color: str | None = None) -> str:
-    return (f"<div class='cb-lab' style='font-size:12px; font-weight:600; letter-spacing:1.6px; text-transform:uppercase; "
+    """The line over a page's title."""
+    return (f"<div class='cb-lab' style='font-size:15px; font-weight:400; line-height:1.3; "
             f"color:{color or pal()['muted']};'>{escape(text)}</div>")
 
 
@@ -821,11 +833,13 @@ def h2(text: str, margin_top: int = 48, rule: bool = True, right: str = "") -> s
             f"style='margin:0; font-weight:300; font-size:34px; letter-spacing:-0.5px; line-height:1.15;'>{escape(text)}</div>{right}</div>")
 
 
-def label(text: str, margin_top: int = 0, rule: bool = False) -> str:
-    c = pal()
+def label(text: str, margin_top: int = 0, rule: bool = False, size: str = "") -> str:
+    """The title of a block. size: "big", a page's own sections (Home); "small", inside a form or a card."""
+    c = pal(); look = {"big": "font-size:24px; font-weight:300; line-height:1.2; letter-spacing:-.2px", "small": "font-size:15px; font-weight:500; line-height:1.3; margin-bottom:6px"}.get(
+        size, "font-size:18px; font-weight:400; line-height:1.25")
     border = f"padding-bottom:8px; border-bottom:1px solid {c['steel']};" if rule else ""
-    return (f"<div role='heading' aria-level='3' class='cb-lab' style='margin-top:{margin_top}px; font-size:12px; font-weight:600; "
-            f"letter-spacing:1.6px; text-transform:uppercase; color:{c['muted']}; {border}'>{escape(text)}</div>")
+    return (f"<div role='heading' aria-level='3' class='cb-lab' style='margin-top:{margin_top}px; {look}; "
+            f"color:{c['ink']}; {border}'>{escape(text)}</div>")
 
 
 _SMALL = {"a", "an", "the", "and", "but", "or", "nor", "for", "so", "as", "at", "by", "in", "of", "on", "per",
@@ -892,9 +906,9 @@ def note(text: str, margin_top: int = 8, size: int = 13, max_width: int = 680) -
 
 def tagbox(text: str, color: str | None = None, border: str | None = None) -> str:
     c = pal()
-    return (f"<span style='display:inline-block; margin-left:8px; font-size:9px; font-weight:600; letter-spacing:0.6px; "
-            f"color:{color or c['muted']}; border:1px solid {border or c['rule2']}; padding:1px 5px; vertical-align:middle; white-space:nowrap;'>"
-            f"{escape(text.upper())}</span>")
+    return (f"<span style='display:inline-block; margin-left:8px; font-size:11px; font-weight:500; line-height:1.35; "
+            f"color:{color or c['muted']}; border:1px solid {border or c['rule2']}; padding:1px 6px; vertical-align:middle; white-space:nowrap;'>"
+            f"{escape(title(text))}</span>")
 
 
 def small_sample() -> str:
@@ -992,7 +1006,7 @@ def splash(title: str, body: str, quip: str = "", button: str = "", on_click=Non
 .st-key-{k} .cbs-say {{ padding: 0 52px; }}
 .st-key-{k} .cbs-t {{ font-weight: 300; font-size: clamp(30px, 3.3vw, 46px); line-height: 1.1; letter-spacing: -.6px; text-wrap: balance; }}
 .st-key-{k} .cbs-b {{ margin: 18px 0 0; font-size: 15px; line-height: 1.6; color: {c['muted']}; max-width: 46ch; }}
-.st-key-{k} .cbs-q {{ font-size: 12px; font-weight: 600; letter-spacing: 1.6px; text-transform: uppercase; color: {c['muted']}; margin-bottom: 16px; }}
+.st-key-{k} .cbs-q {{ font-size: 15px; font-weight: 400; line-height: 1.3; color: {c['muted']}; margin-bottom: 16px; }}
 /* by the room it has, not the screen: beside an open sidebar a tablet has a phone's width left */
 @container cbsplash (max-width: 800px) {{ .st-key-{k} {{ grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }} .st-key-{k} .cbs-say {{ padding: 0 28px; }}
   .st-key-{k} > *:has([data-testid="stButton"]) {{ padding: 24px 28px 0; }} .st-key-{k} .cbs-t {{ font-size: 30px; }} }}
@@ -1084,7 +1098,7 @@ def img_tag(name: str, kind: str = "thumb", width: str = "100%") -> str:
     src = map_img(name, kind)
     if not src:
         return (f"<div style='width:{width}; aspect-ratio:16/9; background:{c['rule']}; display:flex; align-items:center; "
-                f"justify-content:center; font-size:11px; font-weight:600; letter-spacing:1px; color:{c['muted']}'>{escape(name.upper())}</div>")
+                f"justify-content:center; font-size:12.5px; font-weight:500; color:{c['muted']}'>{escape(name)}</div>")
     return f"<img src='{src}' alt='' style='display:block; width:{width}; aspect-ratio:16/9; object-fit:cover'>"
 
 

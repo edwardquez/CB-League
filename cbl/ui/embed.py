@@ -1,10 +1,8 @@
 """One page inside another. Figures that several pages show are drawn by one file: cbl/views/film.py (everything from the match VODs)
 is run by the Film Room, by Visualizations → Advanced and by Tournaments; cbl/views/traditional.py (everything from the scoreboards) by
-Visualizations; and pages/7_Maps_&_Modes.py both by itself and inside Visualizations. Nothing is copied, so a change to one is a
-change to all of them.
+Visualizations; and pages/7_Maps_&_Modes.py by Visualizations too. Nothing is copied, so a change to one is a change to all of them.
 
-EMBED tells the file which season, which tab and which wording to use. Maps & Modes, opened from the sidebar, has none, and sets
-itself up as a page."""
+EMBED tells the file which season, which tab and which wording to use."""
 from __future__ import annotations
 
 from functools import lru_cache

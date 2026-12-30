@@ -131,7 +131,7 @@ CSS = f"""<style>
 /* the season's MVP, and how the race went */
 .ra-mvp {{ display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:24px 32px; margin-top:18px; align-items:start; }}
 .ra-hero {{ height:172px; }} .ra-hero::after {{ background:{SHADE}; }} .ra-hero > div {{ position:absolute; z-index:1; inset:0; padding:16px 20px; color:#F4F6F4; display:flex; flex-direction:column; justify-content:flex-end; }}
-.ra-k {{ font-size:12px; font-weight:600; letter-spacing:1.4px; text-transform:uppercase; }} .ra-hero .w {{ font-size:50px; font-weight:250; line-height:1.05; letter-spacing:-1.5px; }}
+.ra-k {{ {ui.CAP}; }} .ra-hero .w {{ font-size:50px; font-weight:250; line-height:1.05; letter-spacing:-1.5px; }}
 .ra-hero .v {{ display:flex; flex-wrap:wrap; align-items:baseline; gap:2px 12px; font-size:18px; font-weight:500; margin-top:3px; }} .ra-hero .v span {{ font-size:14px; font-weight:400; }} .ra-hero .c {{ font-size:12.5px; line-height:1.35; margin-top:7px; }}
 .ra-vs {{ display:grid; grid-template-columns:62px minmax(0,1fr) 62px; align-items:center; min-height:38px; border-bottom:1px solid {ui.RULE}; font-size:15.5px; font-variant-numeric:tabular-nums; }} .ra-vs span:nth-child(2) {{ text-align:center; font-size:13px; color:{ui.MUTED}; }} .ra-vs span:last-child {{ text-align:right; }} .ra-vs .win {{ font-weight:700; color:{ui.BLUE}; }}
 .ra-gap {{ position:relative; height:150px; display:flex; gap:4px; margin-top:14px; }} .ra-gap .z {{ position:absolute; left:0; right:0; height:1px; background:{ui.STEEL}; }}
@@ -236,7 +236,7 @@ if tab == "fun":
 
     def who(t):   # player names stand out in the context line
         return re.sub(r"\b(" + "|".join(map(re.escape, pnames)) + r")\b", f"<b style='color:{ui.INK}; font-weight:600'>\\1</b>", E(t)) if pnames else E(t)
-    tag = lambda f: (f"<span style='font-size:10px; font-weight:700; letter-spacing:.8px; text-transform:uppercase; color:{ui.on(ui.BLUE)}; "  # noqa: E731
+    tag = lambda f: (f"<span style='font-size:11.5px; font-weight:600; line-height:1.2; color:{ui.on(ui.BLUE)}; "  # noqa: E731
                      f"background:{ui.BLUE}; padding:2px 6px; flex:none'>New</span>" if f["new"] else "")
     big = lambda t, size: f"<div style='font-size:{size}px; font-weight:300; line-height:1.2; letter-spacing:-.2px; text-wrap:balance'>{E(t)}</div>"  # noqa: E731
     line = lambda f, fs: f"<p style='margin:8px 0 0; font-size:{fs}px; color:{ui.MUTED}; line-height:1.5; text-wrap:pretty'>{who(f['line'])}</p>"  # noqa: E731
@@ -256,7 +256,7 @@ if tab == "fun":
     g = ui.tabs("ff_tab", [k for k in groups if k != "Highlights"] or list(groups), {})
     cards = "".join(f"<div class='cb-fig cb-rise' style='border-top:2px solid {ui.INK}; padding:16px 0 20px; min-width:0; animation-delay:{.04 * min(i, 10):.2f}s'>"
                     f"<div style='display:flex; justify-content:space-between; align-items:center; gap:8px; min-height:18px'>"
-                    f"<span class='cb-lab' style='font-size:11px; font-weight:600; letter-spacing:1.6px; text-transform:uppercase; color:{ui.MUTED}'>{E(f['title'])}</span>{tag(f)}</div>"
+                    f"<span class='cb-lab' style='{ui.CAP}; color:{ui.MUTED}'>{E(f['title'])}</span>{tag(f)}</div>"
                     f"<div style='margin-top:10px'>{big(f['big'], 22)}</div>{drawn(f, True)}{line(f, 13)}</div>" for i, f in enumerate(groups[g]))
     ui.html(live.SHAPE_CSS + f"<div class='cb-ff' style='display:grid; grid-template-columns:repeat(auto-fill, minmax(min(100%, 250px), 1fr)); gap:4px 28px; margin-top:6px'>{cards}</div>"
             + ui.note("<b style='font-weight:600'>New</b>: changed in the last series.", 14, 12)
@@ -381,7 +381,7 @@ def row(r, first=False) -> str:
     five = "".join(f"<div class='ra-f'><span data-sc>{p}</span><span class='bar'><i style='width:{max(2, 100 * max(v, 0) / (r['raw'] or 1)):.0f}%'></i></span><span class='n'>{r['fmt'](v)}</span><span class='w'>{w}</span></div>" for p, v, w in r["five"])
     pic = f"<div class='ra-ph'>{photo(r['map'], True)}<span><b>{r['map']}</b>{r['ser']}</span></div>" if r["map"] else ""
     return (f"<details class='ra-r'{' open' if first else ''}><summary><span class='a'>{r['label']}<b data-sc>{r['who']}</b><span>{r['where']}</span></span><span class='v'>{r['v']}</span><span class='o'><span class='ra-o'>{own}</span></span><span class='ch'></span></summary>"
-            f"<div class='ra-m{'' if pic else ' no'}'>{pic}<div style='min-width:0'>{ui.label('The Five Best')}<div style='height:6px'></div>{five}<a class='ra-go' href='Series_Log?series={r['sid']}' target='_self'>Open {r['ser']} in the Series Log →</a></div></div></details>")
+            f"<div class='ra-m{'' if pic else ' no'}'>{pic}<div style='min-width:0'>{ui.label('The Five Best', size='small')}<div style='height:6px'></div>{five}<a class='ra-go' href='Series_Log?series={r['sid']}' target='_self'>Open {r['ser']} in the Series Log →</a></div></div></details>")
 
 
 suffix = "" if tid is None else f" · {ts.get(tid, {}).get('name', tid)}"

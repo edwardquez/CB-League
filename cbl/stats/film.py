@@ -593,6 +593,24 @@ def hill_control(ms: list[dict], map_name: str) -> tuple[list[dict], dict]:
 
 
 # ---------------------------------------------------------------- Search and Destroy
+# What a player did for their team in a round, the first of these that's true: they got a kill, they were alive at the end of it, or a teammate
+# killed whoever killed them (within TRADE_SEC). Or they got an assist, as in Valorant's KAST. The scoreboard has how many assists they had on the
+# map but nothing says when, so a round with none of the first three counts for as much as the chance that one of them was in it (assist_chances)
+IMPACT = ("kill", "alive", "traded")
+
+
+def assist_chances(m: dict, p: str, rs: list[dict]) -> list[float]:
+    """The chance, for each round (rs: snd()'s), that at least one of this player's assists on the map was in it. An assist is on a teammate's kill, made
+    while they were alive or within TRADE_SEC of their death (what they'd done to the enemy has healed after that), and one kill gives them one
+    assist at most. With nothing more to go on, any of those kills is as likely as another to be one of them."""
+    n = int(off(m, p, "assists") or 0); mine = m["team"].get(p); could = []
+    for r in rs:
+        died = next((e["t"] for e in r["kills"] if e["v"] == p), None)
+        could.append(sum(1 for e in r["kills"] if e["k"] and e["k"] != p and e["kt"] == mine and (died is None or e["t"] <= died + TRADE_SEC)) if p in r["did"] else 0)
+    of = sum(could); n = min(n, of)
+    return [0.0 if not n or not c else 1 - math.comb(of - c, n) / math.comb(of, n) for c in could]
+
+
 def last_alive(m: dict, r: dict) -> list[dict]:
     """The players left as the last of their team in a round: [{player, team, vs, t}], vs = the enemies alive then.
     Read from the kill feed, to the moment. The game's own "Last Alive" message comes about 3 seconds later, or never
@@ -619,7 +637,7 @@ def last_alive(m: dict, r: dict) -> list[dict]:
 
 
 def snd(ms: list[dict]) -> dict:
-    """Per player: rounds, survived, clutch_tries, alive_wins (of those tries), clutch_n and clutch_wins (against two or more), kill_time (avg seconds into the round), plants.
+    """Per player: rounds, survived, impact (rounds with a kill, a survival, a traded death or, by its chance, an assist: IMPACT), clutch_tries, alive_wins (of those tries), clutch_n and clutch_wins (against two or more), kill_time (avg seconds into the round), plants.
     Per map: rounds with first blood and conversion; plants by site and how those rounds ended."""
     P = defaultdict(lambda: defaultdict(float))
     fb_rounds = fb_won = 0
@@ -635,11 +653,17 @@ def snd(ms: list[dict]) -> dict:
             inr = [e for e in m["kills"] if r["end0"] < e["t"] <= r["t1"] + 0.5]
             dead = {e["v"] for e in inr if e["v"]}
             gone = {p for p in m["team"] if away_overlap(m, p, r["t0"], r["t1"]) >= 0.5}     # away this round: not their round
+            did = {}
             for p in m["team"]:
                 if p in gone:
                     continue
                 P[p]["rounds"] += 1
                 P[p]["survived"] += p not in dead
+                did[p] = {"kills": sum(e["k"] == p for e in inr), "alive": p not in dead, "traded": any(e["v"] == p and e["traded"] for e in inr)}
+                did[p]["as"] = next((w for w, yes in zip(IMPACT, (did[p]["kills"], did[p]["alive"], did[p]["traded"])) if yes), None)
+                P[p]["impact"] += did[p]["as"] is not None
+                if did[p]["as"]:
+                    P[p]["by_" + did[p]["as"]] += 1
             for e in inr:
                 if e["k"] and e["k"] not in gone:
                     P[e["k"]]["kill_t"] += max(0.0, e["t"] - r["t0"]); P[e["k"]]["kill_n"] += 1
@@ -664,7 +688,11 @@ def snd(ms: list[dict]) -> dict:
             attack = hb["team"] if hb else (pl["team"] if pl else None)
             rows.append({**r, "fb": fb, "clutch": [s["player"] for s in sits], "situations": sits, "away": sorted(gone), "plant": site, "planter": planter,
                          "plant_t": pl["t"] if pl else None,
-                         "plant_team": pl["team"] if pl else None, "attack": attack, "kills": inr})
+                         "plant_team": pl["team"] if pl else None, "attack": attack, "kills": inr, "did": did})
+        for p in m["team"]:
+            for r, c in zip(rows, assist_chances(m, p, rows)):
+                if (d := r["did"].get(p)) and d["as"] is None:
+                    d["assist"] = c; P[p]["impact"] += c; P[p]["by_assist"] += c
         per_map.append({"id": m["id"], "rounds": rows})
     out = {}
     for p, v in P.items():

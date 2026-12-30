@@ -866,7 +866,7 @@ def spike_lanes(every, here, mp, goal: str) -> None:
         if g["short"]:
             rows.append((f"ln{n}-x", "Never Got Halfway", f"{g['short_won']} of {g['short']}", g["short_won"] / g["short"], M.b if g["short_won"] * 2 >= g["short"] else M.a))
         said = f"{many(sum(v[0] for _, v in lanes), 'carry')} across the middle, {sum(v[1] for _, v in lanes)} scored"
-        ui.html((f"<div style='height:{34 if n else 8}px'></div>" + sub(f"To the {gl} Station", 0) if len(goals) > 1 else "") + K.read(lead, top=8 if len(goals) > 1 else 14)
+        ui.html((f"<div style='height:{34 if n else 20}px'></div>" + sub(f"To the {gl} Station", 0) if len(goals) > 1 else "") + K.read(lead, top=10 if len(goals) > 1 else 14)
                 + K.switches(f"<div class='cb-cm'>{K.pick_head(said)}{K.tall(pic, mp)}</div>", "Lanes", "Scored", rows)
                 + (foot("Never got halfway: the carrier was stopped before the middle of the map, or picked the Spike up past it.") if g["short"] else ""))
 
