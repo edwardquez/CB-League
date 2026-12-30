@@ -5,9 +5,9 @@
     callouts.nearest(spots, x, y)                    # "Laundry"
 
 The positions were read off a callout sheet for each map and lined up with the map's minimap by its walls; the hills and
-bomb sites the VOD reader found itself land on the same labels. Coal and Sentry have no minimap to line up with yet, so
-theirs are still in the sheet's own pixels, and are placed by the hills (or both bomb sites) of the VODs at hand: good to
-about ten pixels of the minimap's 630. "P1/Laundry" is the first hill, called Laundry.
+bomb sites the VOD reader found itself land on the same labels. Sentry has no minimap to line up with yet, so its own are
+still in the sheet's pixels, and are placed by the hills (or both bomb sites) of the VODs at hand: good to about ten pixels
+of the minimap's 630. "P1/Laundry" is the first hill, called Laundry.
 """
 from __future__ import annotations
 
@@ -16,6 +16,9 @@ import re
 
 # minimap pixels
 _ON_MAP = {
+    "Coal": """Plat 149,104; P2/Garage 213,106; P4/Pillars 301,108; Tractors 69,142; Underpass 306,145; Office 225,152; Top Tracks
+        306,165; Tin 402,166; P1/Tracks 306,213; Tube 141,220; Broken 76,247; Low Tracks 306,259; Brick 464,268; Barrels
+        190,277; P5/Gen 405,294; P3 306,300; Catwalk 249,300; River 152,319""",
     "Lithium": """Cat 206,99; Water 283,101; Pit 132,126; B Site 239,135; P1 268,135; Tarp 310,138; Gens 401,138; Lockers 194,158; Underpass
         336,169; P3/Washroom 371,189; P6 189,192; Silos 103,197; Gate 454,222; Fire 231,233; P5 359,241; L 148,247; Skip
         358,261; A Site 244,282; P4/Forklift 206,292; P2 291,299; Excavator 247,305; Long 361,310""",
@@ -40,9 +43,6 @@ _ON_MAP = {
 }
 # the callout sheet's own pixels
 _ON_SHEET = {
-    "Coal": """Plat 396,168; P2/Garage 505,172; P4/Pillars 656,175; Tractors 259,233; Underpass 665,239; Office 526,250; Top Tracks 665,272;
-        Tin 828,274; P1/Tracks 665,355; Tube 383,366; Broken 272,413; Low Tracks 665,433; Brick 935,449; Barrels 466,464; P5/Gen
-        834,493; P3 664,503; Catwalk 567,504; River 401,536""",
     "Sentry": """P2 712,193; Shack 467,193; Green 654,214; A Site 712,232; Block Heady 449,253; Tanker 340,265; Heli 928,276; Containers 808,332;
         Gate 296,365; P4/Flag 404,366; P5/Vents 785,404; P1/Mid 596,404; Gas Tanks 902,415; Broken 666,436; Silo 476,447; Vent
         785,467; Rails 566,490; Gens 919,530; B Site 680,536; P3 625,540; Garage 399,546; Containers 497,561; Servers 785,564;
@@ -86,7 +86,7 @@ def _place(spots, anchors: dict) -> list:
 
 
 def sheet(map_name: str) -> list[tuple[str, float, float]]:
-    """A sheet-only map's callouts in the sheet's own pixels (Coal, Sentry), [] for the rest."""
+    """A sheet-only map's callouts in the sheet's own pixels (Sentry), [] for the rest."""
     return _read(_ON_SHEET[map_name]) if map_name in _ON_SHEET else []
 
 

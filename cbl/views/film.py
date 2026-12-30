@@ -122,7 +122,7 @@ q = st.query_params.get("map")          # the Series Log's link to one map: open
 if q in ids:
     open_map(q)
     if (at_ := st.query_params.get("at") or "").isdigit() and data.vod_links().get(q):          # Copy Link in the video: that map's video, from that second
-        st.session_state["_fr_at"] = (q, int(at_)); st.session_state[f"fr_mb_view_{q}"] = "watch"; st.session_state["_fr_land"] = True
+        st.session_state["_fr_at"] = (q, int(at_)); st.session_state[f"fr_mb_view_{q}"] = "watch"; st.session_state["_fr_land_vod"] = True
     for k_ in ("map", "at"):
         if k_ in st.query_params:
             del st.query_params[k_]
@@ -2890,6 +2890,8 @@ else:
     tm = dict(m["team"])
     win = m["winner"]
     xr = data.vod_links().get(m["id"])
+    if not ONLY:
+        K.land_here("fr_top_of_vod", bool(st.session_state.pop("_fr_land_vod", False)), hold=True)          # (a link to a moment of it: the video, under its name)
     cs_, ct_ = st.columns([3.8, 1.2], vertical_alignment="center", gap="small")
     if FILM:
         sec_ = next((x.get("length_sec") for x in (data.load_docs()["matches"] if kind == "league" else data.load_tdocs()["t_matches"]) if x["_id"] == m["id"]), None)

@@ -77,6 +77,7 @@ any_map = mp == "ALL"
 R = proj(tid, pl, mode, None if any_map else mp, V)
 scope = MODEN[mode] if any_map else f"{mp} {MODES[mode]}"
 
+ui.screen("pj", mode)
 img = (f"<div style='width:100%; aspect-ratio:16/9; background:{ui.INK}; color:{ui.BG}; display:flex; align-items:center; justify-content:center; "
        f"font-size:15px; font-weight:500'>Any Map</div>" if any_map else ui.img_tag(mp))
 ui.html("<div class='cb-pjhead' style='display:grid; grid-template-columns:160px minmax(0,1fr); gap:20px; align-items:center; margin-top:40px; "

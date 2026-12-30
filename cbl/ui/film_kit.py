@@ -836,7 +836,7 @@ def _crop_box(img_b64: str, W: int, Hh: int) -> tuple[float, float, float, float
 
 
 def learn_maps(ms: list[dict]) -> None:
-    """Coal and Sentry were drawn from their callout sheets: line them up with the minimap from the hills and bomb sites of
+    """Sentry was drawn from its callout sheet: line such maps up with the minimap from the hills and bomb sites of
     the VODs at hand (once, then again only when there are more of them)."""
     for name in {m["map"] for m in ms}:
         if CM.needs(name):
@@ -2773,15 +2773,23 @@ window.addEventListener('resize', size); size(); requestAnimationFrame(tick); se
 </script></body></html>"""
 
 
-def spawn_replay(a: dict, sc: dict, side, hills: list, hill: dict | None, old: dict, new: dict | None, steps: list, team: str, by: str | None = None, who: str = "", zone: float = 0, sure: bool = True, hold: dict | None = None) -> None:
+def spawn_replay(a: dict, sc: dict, side, hills: list, hill: dict | None, old: dict, new: dict | None, steps: list, team: str, by: str | None = None, who: str = "", zone: float = 0, sure: bool = True, hold: dict | None = None, vod: str = "") -> None:
     """A spawn change (F.flip_scene) or a hold (F.hold_scene) played on the callout map: everyone moving, and what each spawn is doing. Under it, a bar
     to drag and the steps it's told in, each lighting up as it happens (tap one to jump to it).
       a change: each spawn is Open until an enemy gets near enough to shut it, and the new one lights up as the first player comes back there.
       a hold: every spawn lights up as it comes in, with the count of them in a row; it plays faster, being longer.
     side: a team ("A"/"B") -> "a" or "b", its colour; hills: the map's; hill: the one that mattered (ringed); old, new: {name, at}: the spawn left and the one it
     moved to (a hold: the one held, and where the other team came back); steps: [(when, title, words)]; team: whose spawn; by: who moved it (or held it);
-    who: the first to come back at the new one; zone: seconds of sprinting round a spawn an enemy shuts it from (0: don't draw it); hold: {n, out (words beside the other team's spawn)}."""
+    who: the first to come back at the new one; zone: seconds of sprinting round a spawn an enemy shuts it from (0: don't draw it); hold: {n, out (words beside the other team's spawn)}.
+    vod: the map's id when it has a video: a button in the figure opens the Film Room on it at this moment, or at the one the replay is paused on."""
     import json
+    to_vod = None
+    if vod:
+        if at_ := st.session_state.pop("_to_vod", None):
+            st.switch_page("pages/9_Film_Room.py", query_params={"map": at_[0], "at": str(at_[1])})
+        secs = range(int(sc["t0"]), int(sc["t0"] + sc["secs"]) + 1)
+        presser("vod", secs, lambda s_: st.session_state.__setitem__("_to_vod", (vod, s_)))          # (a second of the replay each; the figure presses one)
+        to_vod = _slug("cbpr_vod")
     x0, y0, x1, y1 = a["box"]
     bx = (x0 - 4, x1 + 4, y0 - 4, y1 + 4)                      # the whole map, so nothing is cut off and every replay is at one scale
     font, link = _font_bits()
@@ -2790,7 +2798,7 @@ def spawn_replay(a: dict, sc: dict, side, hills: list, hill: dict | None, old: d
           "run": sc["run"], "zone": zone, "col": {"a": M.a, "b": M.b, "ink": M.ink, "halo": M.halo, "floor": M.floor, "on": M.on}, "os": sc.get("old_shut", []), "ns": sc.get("new_shut", []),
           "p": [{"n": p["name"], "c": side(p["team"]), "parts": p["parts"]} for p in sc["players"]], "kills": [{**k, "c": side(k["vt"]), "kc": side(k["kt"]) if k["kt"] else "ink"} for k in sc["kills"]], "blind": sc["blind"],
           "old": {"n": short(old["name"]), "at": old["at"]}, "new": {"n": short(new["name"]), "at": new["at"]} if new else None, "me": side(team), "foe": side("B" if team == "A" else "A"),
-          "hills": [(c["name"], *c["spot"]) for c in hills], "hill": (*hill["spot"], hill.get("r") or 24) if hill else None, "t0": sc["t0"],
+          "hills": [(c["name"], *c["spot"]) for c in hills], "hill": (*hill["spot"], hill.get("r") or 24) if hill else None, "t0": sc["t0"], "vod": to_vod,
           "by": by, "who": who, "steps": [{"at": s_[0], "t": tc(s_[1]), "d": tc(s_[2])} for s_ in steps], "pal": _watch_palette(),
           "hold": {**hold, "s": [{**s_, "c": side(s_["team"])} for s_ in sc["spawns"]]} if hold else None}
     html = (FLIP_HTML.replace("__DATA__", json.dumps(d_).replace("</", "<\\/")).replace("__FONTLINK__", link).replace("__FONT__", font).replace("__CTL__", CTL_CSS))
@@ -2805,6 +2813,7 @@ __FONTLINK__
 body{padding:0 1px 6px}
 .ctl{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;margin-bottom:12px}
 __CTL__
+#vod{display:inline-flex;align-items:center;gap:8px;font-variant-numeric:tabular-nums} #vod svg{width:10px;height:10px;flex:none} #vod[hidden]{display:none}
 .clock{margin-left:auto;font-variant-numeric:tabular-nums;font-size:14px;font-weight:600} .nb{font-size:13px;color:var(--muted)}
 canvas{display:block;margin:0 auto;touch-action:pan-y}
 .sc{position:relative;height:34px;margin-top:12px;cursor:pointer;touch-action:none}
@@ -2819,7 +2828,7 @@ canvas{display:block;margin:0 auto;touch-action:pan-y}
 .st b{display:block;font-size:15px;font-weight:600;line-height:1.3} .st span{display:block;font-size:13px;color:var(--muted);line-height:1.42;margin-top:2px}
 @media (max-width:560px){.st{grid-template-columns:minmax(0,1fr);gap:12px} .clock{font-size:13.5px} .b{padding:7px 11px;font-size:13.5px}}
 </style></head><body>
-<div class="ctl"><span class="seg"><button class="b" id="pp">Pause</button><button class="b" id="rs">Replay</button></span><span class="seg" id="sp"></span><span class="nb" id="nb" role="status"></span><span class="clock" id="clk"></span></div>
+<div class="ctl"><span class="seg"><button class="b" id="pp">Pause</button><button class="b" id="rs">Replay</button></span><span class="seg" id="sp"></span><button class="b" id="vod" hidden><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1.5 .8v8.4L9 5z" fill="currentColor"/></svg><span></span></button><span class="nb" id="nb" role="status"></span><span class="clock" id="clk"></span></div>
 <canvas id="cv"></canvas>
 <div class="sc" id="sc" tabindex="0" role="slider" aria-label="Where in the replay"><div class="bar"><i id="fill"></i></div></div>
 <div class="st" id="st"></div>
@@ -2838,6 +2847,10 @@ $('sp').querySelectorAll('.b').forEach(b => b.onclick = () => { speed = +b.datas
 const play = on => { playing = on; begun = true; last = null; $('pp').textContent = on ? 'Pause' : 'Play'; if (on) requestAnimationFrame(tick); };
 $('pp').onclick = () => { if (!playing && t >= T) t = 0; hold = 0; play(!playing); draw(); };
 $('rs').onclick = () => { t = 0; hold = 0; play(true); };
+// the video: from where the replay starts, or from the moment it's paused on
+const vodAt = () => Math.floor(D.t0 + (begun && !playing && t < T ? t : 0)), vod = $('vod');
+const vodSay = () => { if (D.vod) vod.lastChild.textContent = 'Watch the VOD at ' + Math.floor(vodAt()/60) + ':' + String(vodAt()%60).padStart(2,'0'); };
+if (D.vod) { vod.hidden = false; vod.onclick = () => { try { const b = window.frameElement.ownerDocument.querySelectorAll('.st-key-' + D.vod + ' button')[vodAt() - Math.floor(D.t0)]; if (b) { play(false); b.click(); } } catch (e) {} }; }
 const st = $('st'); st.style.setProperty('--n', D.steps.length > 4 ? 3 : D.steps.length);
 st.innerHTML = D.steps.map((s,i) => `<button type="button" data-t="${s.at}"><i>${i+1}</i><div><b>${esc(s.t)}</b><span>${esc(s.d)}</span></div></button>`).join('');
 st.querySelectorAll('button').forEach(b => b.onclick = () => { play(false); t = Math.min(T, +b.dataset.t + .05); draw(); });
@@ -2947,6 +2960,7 @@ function draw(){
   $('fill').style.width = 'calc(11px + ' + (100 * t / T).toFixed(2) + '% - ' + (22 * t / T).toFixed(2) + 'px)';
   const gone = D.flip - t, now = Math.floor(D.t0 + t); $('clk').textContent = HO ? `${Math.floor(now/60)}:${String(now%60).padStart(2,'0')}` : gone > .05 ? `${gone.toFixed(1)}s Before` : gone > -.8 ? 'The Spawn' : `${(-gone).toFixed(1)}s After`;
   D.steps.forEach((s,i) => { const o = t >= s.at - .001; st.children[i].classList.toggle('on', o); marks[i].classList.toggle('on', o); });
+  vodSay();
   sc.setAttribute('aria-valuemin', 0); sc.setAttribute('aria-valuemax', T); sc.setAttribute('aria-valuenow', t.toFixed(1)); sc.setAttribute('aria-valuetext', $('clk').textContent);
 }
 function tick(now){ if (!playing) return;

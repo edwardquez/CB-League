@@ -441,10 +441,9 @@ def picker(ids: list, key: str, name: str, fmt) -> str:
     return i if i in ids else ids[0]
 
 
-def video_link(w_: dict, i: str, t: float) -> str:
-    vid = K.yt_id(K.data.vod_links().get(i))
-    return (f"<div style='margin-top:14px; font-size:14px'><a href='https://www.youtube.com/watch?v={vid}&t={int(max(0, t))}s' target='_blank' rel='noopener' style='color:{ui.INK}; text-underline-offset:3px'>Watch It in the Video at {ui.mmss(t)}</a></div>"
-            if vid else "")
+def has_video(i: str) -> str:
+    """The game's id when it has a video to watch (a replay's button opens it), else ""."""
+    return i if K.yt_id(K.data.vod_links().get(i)) else ""
 
 
 def spawn_replay(FL, w_, key) -> None:
@@ -464,10 +463,9 @@ def spawn_replay(FL, w_, key) -> None:
     side = lambda t: K.map_side(t) if w_["one"] else ("b" if t == f["team"] else "a")  # noqa: E731
     zone = F.SHUT_SEC if sc["old_shut"] or sc["new_shut"] else 0
     ui.html("<div style='height:12px'></div>")
-    K.spawn_replay(w_["a"], sc, side, w_["hills"], hill, areas[f["from"]], areas[f["to"]], steps, f["team"], f["by"], f["player"], zone)
+    K.spawn_replay(w_["a"], sc, side, w_["hills"], hill, areas[f["from"]], areas[f["to"]], steps, f["team"], f["by"], f["player"], zone, vod=has_video(f["id"]))
     ui.html(K.map_foot(team_keys(w_, f) + ([(dash_key(M.a if side(f["team"]) == "b" else M.b), f"{zone:.0f} seconds' sprint from a spawn: an enemy in here usually shuts it")] if zone else []) + [(K.cross_key(ui.INK), "Died")]
-                       + ([(ring_key(M.grey), "Not on the minimap just then: where they probably were")] if ghosts(sc) else []))
-            + video_link(w_, f["id"], sc["t0"]))
+                       + ([(ring_key(M.grey), "Not on the minimap just then: where they probably were")] if ghosts(sc) else [])))
 
 
 def ghosts(sc: dict) -> bool:
@@ -509,9 +507,8 @@ def holding_view(ms, w_, mo, only, gk, tpick, names, key) -> None:
         who = (h["block"] or h["anchor"] or {}).get("player")
         ui.html("<div style='height:12px'></div>")
         K.spawn_replay(w_["a"], sc, side, w_["hills"], next((c for c in w_["hills"] if c["name"] == h["hill"]), None), areas[h["area"]], areas[o["area"]] if o else None, steps, h["team"], by=who,
-                       hold={"n": h["n"], "before": sum(t < sc["t0"] for t, _ in h["who"]), "out": f"{o['run']:.0f}s Out" if o and hp else ""})
-        ui.html(K.map_foot(team_keys(w_, h) + [(K.cross_key(ui.INK), "Died"), (ring_key(M.b if side(h["team"]) == "b" else M.a), "Someone coming back in")] + ([("", "The last minute of it")] if sc["t0"] > h["t0"] else []) + ([(ring_key(M.grey), "Not on the minimap just then: where they probably were")] if ghosts(sc) else []))
-                + video_link(w_, h["id"], sc["t0"]))
+                       hold={"n": h["n"], "before": sum(t < sc["t0"] for t, _ in h["who"]), "out": f"{o['run']:.0f}s Out" if o and hp else ""}, vod=has_video(h["id"]))
+        ui.html(K.map_foot(team_keys(w_, h) + [(K.cross_key(ui.INK), "Died"), (ring_key(M.b if side(h["team"]) == "b" else M.a), "Someone coming back in")] + ([("", "The last minute of it")] if sc["t0"] > h["t0"] else []) + ([(ring_key(M.grey), "Not on the minimap just then: where they probably were")] if ghosts(sc) else [])))
     P = {p: v for p, v in H["players"].items() if tpick == "ALL" or any(m["team"].get(p) == tpick for m in w_["game"].values())}
     if not any(v["back"] or v["stops"] or v["block"] for v in P.values()):
         return

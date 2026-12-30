@@ -1,9 +1,11 @@
 """Glossary: what every stat means and how MAR is calculated."""
+from html import escape
+
 import streamlit as st
 
 from cbl import data
 from cbl.stats import mar as marmod
-from cbl.ui import film_kit as FK, page, styles as ui
+from cbl.ui import film_kit as FK, find, page, styles as ui
 
 page.start("Glossary")
 season = page.header("Glossary", allow_all=False)
@@ -11,6 +13,17 @@ ts = data.titles()
 cfg = ts.get(season, {})
 MODEN = {"HP": "Hardpoint", "SND": "Search and Destroy", "OVL": "Overload", "HJ": "Hijack"}
 
+# what else people call them, for the search box: only words that aren't in the name already
+ALSO = {"K/D": "kd ratio", "Non-traded kills": "ntk clean kills", "Best Streak": "killstreak in a row", "Fight win %": "gunfight engagement win rate", "Finishing": "steals stolen kills damage per kill",
+        "Hill time": "hp time objective", "Contested hill time": "contest", "First Bloods": "opening kill entry", "Plants": "bomb", "Defuses": "ninja", "Dunks": "carry score", "Remote plants": "throw in",
+        "Interceptions": "pick off", "Slaying": "radar kills", "Archetype": "playstyle type", "Expected": "projected over under", "Win chance": "odds favorite probability", "Rating": "elo skill",
+        "OCR": "tesseract text reading", "Best With and Worst Against": "wrapped teammate enemy nemesis duo", "Fill-in / replacement": "sub", "Pressure map": "clutch close deciding", "VOD": "video youtube recording",
+        "Trade": "refrag avenge", "Deaths Traded": "refrag avenged", "Teammates Traded": "refrag avenge", "Trading": "refrag", "Fighting With Backup": "alone solo support", "Fight Range": "distance",
+        "Multi-Kill": "double triple 2 piece 3 piece", "Weapon Identity": "gun class loadout", "Rotation": "rotate p1 p2 p3", "Rotations": "rotate late early", "New Hill Duels": "break new point", "Hill Break": "retake",
+        "Spawn Change": "flip", "Spawn Trap": "trapped stuck", "Holding Spawns": "block anchor", "Leads and Comebacks": "choke throw come back", "Round Impact": "kast valorant", "Clutch": "1v1 1v2 1v3 last alive",
+        "Last Alive": "1v1 1v2 1v3 clutch", "After the Plant": "retake post plant", "Site Hit": "push execute", "Tug of War": "hijack chart", "Fresh Spike": "respawn neutral", "Pace": "speed fast slow aggression",
+        "Into a Fight": "time to first fight", "Movement Mix": "camping still", "What Stands Out": "strengths weaknesses", "Heatmaps": "heat map", "Scouting Report": "radar", "Role": "archetype nickname",
+        "Kills Grid": "h2h matrix", "Who Kills Who": "h2h", "Kill Momentum": "run swing", "Match length": "time duration", "Unanswered run": "streak momentum", "Small sample": "few maps"}
 ui.html(ui.note("What every stat on the site means and how it's calculated. The season picker changes the modes and MAR values shown, since each game has its own.", 0, 15))
 jumps = [("mar", "MAR"), ("core", "Core Stats"), ("hp", "Hardpoint"), ("snd", "Search and Destroy"), ("ovl", "Overload"),
          ("hj", "Hijack"), ("film", "Film Room / Advanced Stats"), ("radar", "Playstyle Radar"), ("proj", "Projections"), ("ocr", "Screenshot Entry"), ("other", "Other Terms")]
@@ -20,6 +33,21 @@ ui.html(f"<style>.cb-gjump a{{color:{ui.INK} !important; text-decoration:none !i
         f".cb-gjump a:hover{{border-color:{ui.INK}}}html{{scroll-behavior:smooth}}</style>"
         f"<nav class='cb-gjump' style='display:flex; flex-wrap:wrap; gap:8px; margin-top:18px; font-size:14px'>"
         + "".join(f"<a href='#{i}' target='_self'>{l}</a>" for i, l in jumps) + "</nav>")
+# the search box: glossary.js does the looking. (Its styles are in the same piece, so the two come and go together; they're Find a Visual's.)
+st.markdown(f"""<div><style>{find.css().strip().replace(".cbf ", ".cbgf ").replace(".cbf:", ".cbgf:").replace(".cbf.", ".cbgf.").replace(".cbf)", ".cbgf)")}
+[data-testid="stElementContainer"]:has(> [data-testid="stMarkdown"] .cbgf) {{ position:sticky; top:-2px; z-index:30; }}
+@media (max-width:768px) {{ [data-testid="stElementContainer"]:has(> [data-testid="stMarkdown"] .cbgf) {{ top:54px; }} :root {{ --gj:142px; }} }}
+.cbgf {{ background:{ui.BG}; margin-top:14px; }} .cbgf.stuck::before {{ content:""; position:absolute; left:-1px; right:-1px; bottom:calc(100% + 1px); height:14px; background:{ui.BG}; }} .cbgf.typed em {{ display:block; }} .cbgf input {{ cursor:text; }}
+.cb-term[data-off], .cbg-set[data-off], #mar[data-off], #film[data-off], .cbgf-m[hidden], .cbgf-n[hidden] {{ display:none !important; }}
+html.cbgf-on .cb-gjump, html.cbgf-on .cbg-intro, html.cbgf-on [class*="st-key-gl_how"] {{ display:none !important; }}
+html.cbgf-on .cbg-set > div:first-child, html.cbgf-on #mar > div:first-child, html.cbgf-on #film > div:first-child {{ margin-top:22px !important; }}
+.cbgf-m {{ all:unset; box-sizing:border-box; display:inline-flex; align-items:center; min-height:36px; padding:0 14px; margin-top:16px; border:1px solid {ui.RULE2}; font-size:14px; color:{ui.INK}; cursor:pointer; }}
+.cbgf-m:hover, .cbgf-m:focus-visible {{ border-color:{ui.INK}; }} .cbgf-n {{ padding:28px 0 60px; font-size:15px; color:{ui.MUTED}; }}
+::highlight(cbgf) {{ background-color:color-mix(in srgb, {ui.BLUE} 34%, transparent); }}
+</style><div class='cbgf' role='search'><svg viewBox='0 0 20 20' aria-hidden='true'><path d='M8.8 3.2a5.6 5.6 0 1 0 0 11.2a5.6 5.6 0 1 0 0-11.2M13 13l4 4' fill='none' stroke='currentColor' stroke-width='1.5' stroke-linecap='round'/></svg>
+<input type='text' id='cbgf' aria-label='Find a Stat' placeholder='Find a Stat' autocomplete='off' autocapitalize='off' autocorrect='off' spellcheck='false' enterkeyhint='search'/><em></em>
+<button type='button' class='cbf-x' aria-label='Clear'><svg viewBox='0 0 12 12' aria-hidden='true'><path d='M2 2l8 8M10 2l-8 8' fill='none' stroke='currentColor' stroke-width='1.6' stroke-linecap='round'/></svg></button></div></div>""".replace("\n", " "), unsafe_allow_html=True)
+st.markdown("<div class='cbgf-top'><button type='button' class='cbgf-m' hidden></button><div class='cbgf-n' hidden>Nothing by That Name. Try a Stat, a Mode or a Page.</div></div>", unsafe_allow_html=True)
 
 
 def note_ink(text, top=8, size=15):
@@ -27,7 +55,8 @@ def note_ink(text, top=8, size=15):
 
 
 def section(id_, title, rule=False):
-    return f"<section id='{id_}' style='scroll-margin-top:60px'>" + ui.h2(title, margin_top=56, rule=rule)
+    more = " data-w='mar maps above replacement war value mvp kill equivalents ke kpw conversions replacement worked example'" if id_ == "mar" else "" if id_ == "film" else " class='cbg-set'"
+    return f"<section id='{id_}'{more} style='scroll-margin-top:var(--gj, 84px)'>" + ui.h2(title, margin_top=56, rule=rule)
 
 
 # ------------------------------------------------------------------ MAR
@@ -45,6 +74,15 @@ if not (modes.get("HJ") or {}).get("dunk"):   # a borrowed title has no Hijack; 
     own = ((cfg.get("mar_versions") or [{}])[-1] or cfg.get("mar", {})).get("modes", {}).get("HJ") or {}
     if own.get("dunk"):
         modes["HJ"] = own
+        now = data.engine(season)                 # what a map of Hijack is worth this season so far, and what players average on one
+        hj = now.pm[now.pm["mode"] == "HJ"] if not now.empty else None
+        if hj is not None and len(hj):
+            mine = marmod.compute(now.pm.drop(columns=["ke", "kpw", "mar", "c_net", "c_obj", "c_play", "c_repl"], errors="ignore"), cfg, src, e.pm if e is not None else None).attrs
+            attrs.setdefault("replacement", {})["HJ"] = mine.get("replacement", {}).get("HJ")
+            three = hj[hj.team_size == 3]
+            modes["HJ"] = dict(own, kpw=float(three.kpw.iloc[-1]) if len(three) else None)
+            for k, v in mine.get("avg3", {}).items():
+                avg.setdefault(k, {})["HJ"] = v.get("HJ", 0)
 steps = [("Net kills", "Kills minus deaths for the map."),
          ("Add objective and playmaking", "Objective stats (hill time, overloads, carrier kills, plants, and Hijack's dunks, remote plants and interceptions) and playmaking (assists, opening duels, kills as carrier) "
                                           "become kill-equivalents (KE), compared with the average for that mode and lobby size."),
@@ -95,8 +133,9 @@ if modes:
                    f"<span style='font-size:12px; color:{ui.MUTED}'>{m}</span><span style='font-size:12px; color:{ui.MUTED}; text-align:right'>3v3 avg {v}</span></div>"
                    for s, w, m, v in conv)
     rep = attrs.get("replacement", {})
-    pm_rows = [[MODEN.get(k, k), f"{rep.get(k, m.get('replacement', 0)):.1f}".replace("-", "−"), f"{m.get('kpw', 0):.1f}"] for k, m in modes.items()]
-    kp = {k: m.get("kpw", 0) for k, m in modes.items()}
+    v1 = lambda v: f"{v:.1f}".replace("-", "−") if v else "—"  # noqa: E731  (none yet: a mode this season brought, before its first map)
+    pm_rows = [[MODEN.get(k, k) + (f" ({cfg.get('short', season)})" if k == "HJ" and src_id != season else ""), v1(rep.get(k, m.get("replacement"))), v1(m.get("kpw"))] for k, m in modes.items()]
+    kp = {k: m.get("kpw") or 0 for k, m in modes.items()}
     ratio = (kp["HP"] / kp["SND"]) if kp.get("SND") and kp.get("HP") else None
     k4 = attrs.get("kpw_4v4", {})
     four = ", ".join(f"{MODEN[k].replace('Search and Destroy', 'SnD')} {v:.1f}" for k, v in sorted(k4.items(), key=lambda x: -x[1]))
@@ -504,7 +543,7 @@ how = FK.how_clip()
 
 
 def term_rows(terms):
-    return "".join(f"<div class='cb-term' style='display:grid; grid-template-columns:220px minmax(0,1fr); gap:6px 24px; padding:16px 0; border-bottom:1px solid {ui.RULE}'>"
+    return "".join(f"<div class='cb-term' data-w='{escape((find.ALSO.get(t, '') + ' ' + ALSO.get(t, '')).strip(), quote=True)}' style='display:grid; grid-template-columns:220px minmax(0,1fr); gap:6px 24px; padding:16px 0; border-bottom:1px solid {ui.RULE}'>"
                    f"<div><div style='font-size:16px; font-weight:600'>{t}</div><div style='font-size:12px; color:{ui.MUTED}; margin-top:2px'>{ab}</div></div>"
                    f"<div><p data-sc style='margin:0; font-size:14px; line-height:1.55'>{m}</p>"
                    + (f"<p data-sc style='margin:6px 0 0; font-size:13px; color:{ui.MUTED}; line-height:1.55'>{h}</p>" if h else "") + "</div></div>"
@@ -518,15 +557,16 @@ for gid, title, terms in groups:
     # the Film Room: its own section with jump links to each part, the How It Works clip under its heading
     sub = "".join(f"<a href='#{i}' target='_self'>{l}</a>" for i, l, _ in film_groups)
     out += (section("film", "Film Room / Advanced Stats")
-            + note_ink("Stats read from recorded maps by the VOD reader: who killed whom and when, where everyone stood, and how each hill, round "
+            + "<div class='cbg-intro'>" + note_ink("Stats read from recorded maps by the VOD reader: who killed whom and when, where everyone stood, and how each hill, round "
                        "or Spike played out. They only cover maps with a recording, so they sit apart from the scoreboard stats above, and "
-                       "they never change a saved stat or MAR.", 8, 15)
+                       "they never change a saved stat or MAR.", 8, 15) + "</div>"
             + f"<nav class='cb-gjump' style='display:flex; flex-wrap:wrap; gap:8px; margin-top:16px; font-size:14px'>{sub}</nav>")
     if how:
-        ui.html(out + note_ink("How the VOD reader turns a recording into these numbers:", 20, 15) + "</section>")
+        ui.html(out + "<div class='cbg-intro'>" + note_ink("How the VOD reader turns a recording into these numbers:", 20, 15) + "</div></section>")
         out = ""
-        st.video(how, autoplay=True, loop=True, muted=True)
-    out += "".join(f"<div id='{fid}' style='scroll-margin-top:60px'>" + ui.label(ftitle, margin_top=40)
+        with st.container(key="gl_how"):
+            st.video(how, autoplay=True, loop=True, muted=True)
+    out += "".join(f"<div id='{fid}' class='cbg-set' data-film style='scroll-margin-top:var(--gj, 84px)'>" + ui.label(ftitle, margin_top=40)
                    + f"<div style='border-top:2px solid {ui.INK}; margin-top:10px'>{term_rows(fterms)}</div></div>" for fid, ftitle, fterms in film_groups)
     out += "" if how else "</section>"
 ui.html(out + "<style>@media (max-width:640px){.cb-term{grid-template-columns:minmax(0,1fr) !important}}</style>")

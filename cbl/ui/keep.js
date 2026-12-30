@@ -65,8 +65,9 @@
   // One screen for another (a tab, a series, a map): Streamlit puts the new screen's pieces in one by one and takes out what is left of the
   // old one only when the page is through, so for a moment parts of both show. styles.screen() leaves a mark at the top of what
   // changes, saying which screen it is. When the mark changes, everything the old screen left after it goes at once, in the frame the new
-  // one's first piece comes in. The block keeps its height until the page is through, so the scroll doesn't jump.
-  var busy = [];
+  // one's first piece comes in, or a moment later (LATE) if it's still being worked out (a line under the title says so meanwhile: styles.py).
+  // The block keeps its height until the page is through, so the scroll doesn't jump.
+  var busy = [], LATE = 40;
   function running() { var a = D.querySelector("[data-testid=stApp]"); return a && a.getAttribute("data-test-script-state") === "running"; }
   function fresh(m, box) {
     var a = box.querySelectorAll("[data-stale=false]");
@@ -84,7 +85,7 @@
       var m = ms[i], box = m.closest("[data-testid=stVerticalBlock]"), k = m.getAttribute("data-k"), v = m.getAttribute("data-at");
       if (!box) continue;
       var at = box.__cbAt = box.__cbAt || {};
-      if (at[k] !== undefined && at[k] !== v && running() && !busy.some(function (o) { return o.box === box; })) busy.push({ box: box, m: m, on: false });
+      if (at[k] !== undefined && at[k] !== v && running() && !busy.some(function (o) { return o.box === box; })) { busy.push({ box: box, m: m, on: 0, at: performance.now() }); setTimeout(swap, LATE + 5); }
       if (at[k] !== v) tell({ k: k, v: v });
       at[k] = v;
     }
@@ -92,10 +93,20 @@
     var run = running();
     busy = busy.filter(function (o) {
       if (!run || !o.box.isConnected) { lift(o); return false; }
-      if (!o.on && o.m.isConnected && fresh(o.m, o.box)) { o.on = true; o.box.style.minHeight = o.box.offsetHeight + "px"; o.box.setAttribute("data-cbsw", ""); }
+      if (o.on === 2 || !o.m.isConnected) return true;
+      var here = fresh(o.m, o.box);
+      if (!here && (o.on || performance.now() - o.at < LATE)) return true;
+      if (!o.on) o.box.style.minHeight = o.box.offsetHeight + "px";
+      o.on = here ? 2 : 1; o.box.setAttribute("data-cbsw", here ? "" : "wait");
       return true;
     });
   }
+  // One click is one step back. For a single link the app writes the address several times (the link's own words, then the new page, then the page
+  // without them), and the browser's Back button would stop at every one: only the first of them makes a step, the rest take its place.
+  var push = history.pushState, spent = true;
+  ["pointerdown", "click", "keydown", "input"].forEach(function (n) { D.addEventListener(n, function () { spent = false; }, true); });
+  window.addEventListener("popstate", function () { spent = true; }, true);
+  history.pushState = function () { if (spent) return history.replaceState.apply(history, arguments); spent = true; return push.apply(history, arguments); };
   var root = D.getElementById("root") || D.body;
   new MutationObserver(function () { check(); hold(); }).observe(root, { childList: true, subtree: true });
   new MutationObserver(swap).observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-at", "data-stale", "data-test-script-state"] });

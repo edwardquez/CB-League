@@ -454,6 +454,16 @@ html.cb-floating .cb-tip:not(.cb-tip-float) {{ display: none !important; }}
 [data-cbsw] [data-testid="stElementContainer"][data-stale="true"] {{ visibility: hidden !important; height: 0 !important; min-height: 0 !important; overflow: hidden !important;
   margin: 0 0 -1rem !important; padding: 0 !important; border: 0 !important; pointer-events: none !important; }}
 [data-cbsw] [data-testid="stElementContainer"][data-stale="true"] * {{ visibility: hidden !important; animation: none !important; }}
+/* (still being worked out: a line that moves, once it has taken long enough to wonder) */
+[data-cbsw="wait"]::after {{ content: ""; flex: none; width: 132px; height: 2px; margin-top: 14px; border-radius: 1px; opacity: 0; background: linear-gradient(90deg, transparent, {c['blue']}, transparent) 0 0 / 50% 100% no-repeat {c['rule']};
+  animation: cbWait 1.1s ease-in-out .35s infinite, cbWaitIn .3s ease-out .35s forwards; }}
+@keyframes cbWait {{ from {{ background-position: -60px 0; }} to {{ background-position: 132px 0; }} }}
+@keyframes cbWaitIn {{ to {{ opacity: 1; }} }}
+@media (prefers-reduced-motion: reduce) {{ [data-cbsw="wait"]::after {{ animation: cbWaitIn .3s ease-out .35s forwards; }} }}
+/* (and whole blocks of the old screen, which have looks of their own: a fold-out's bar, a card's edge) */
+[data-cbsw] [data-testid="stLayoutWrapper"]:has([data-stale="true"]):not(:has([data-stale="false"])) {{ visibility: hidden !important; height: 0 !important; min-height: 0 !important; overflow: hidden !important;
+  margin: 0 0 -1rem !important; padding: 0 !important; border: 0 !important; pointer-events: none !important; }}
+[data-cbsw] [data-testid="stLayoutWrapper"]:has([data-stale="true"]):not(:has([data-stale="false"])) * {{ visibility: hidden !important; animation: none !important; }}
 /* show-on-phone / show-on-computer helpers */
 @media (min-width: 641px) {{ .cb-onph {{ display: none !important; }} }}
 @media (max-width: 640px) {{ .cb-ondk {{ display: none !important; }} }}
@@ -863,8 +873,8 @@ def title(text: str, end: bool = False, cont: bool = False) -> str:
         w = m.group(0); first = start; start = False
         if any(ch.isupper() for ch in w[1:]) or w[0].isupper() or w.lower() in ("e.g.", "i.e.", "etc."):
             return w
-        if m.start() == 1 and m.string[0] in "'’" and w.lower() in ("s", "re", "ll", "ve", "d", "t", "m"):     # "<b>Miguel</b>'s": the end of the word before
-            return w
+        if m.start() > 0 and m.string[m.start() - 1] in "'’" and (m.start() == 1 or m.string[m.start() - 2].isdigit()) and w.lower() in ("s", "re", "ll", "ve", "d", "t", "m"):
+            return w                                                # "<b>Miguel</b>'s", "Black Ops 7's": the end of the word before
         if m.start() > 0 and m.string[m.start() - 1].isdigit():     # 2v2, 3rd, 10th: part of a number
             return w
         if w in _UNITS and re.search(r"\d$", m.string[:m.start()] or prev):

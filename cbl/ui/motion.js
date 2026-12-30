@@ -36,7 +36,7 @@
     w.__belt = true; w.scrollLeft = 0; w.classList.add("go");
     var a = null, x = 0, v = 1, last = 0, loop = 0, over = false, held = false, inside = false, seen = true, want = 1, back = 0, drag = null, fling = false;       // (x: how far along, in pixels. v: how fast, 1 is full speed)
     function put(to) { var n = c.offsetWidth || 1; x = ((to % n) + n) % n; s.style.transform = "translate3d(" + -x + "px,0,0)"; }
-    function glide() { var n = c.offsetWidth, ms = n / PACE * 1000; a = s.animate([{ transform: "translate3d(0,0,0)" }, { transform: "translate3d(-50%,0,0)" }], { duration: ms, iterations: Infinity }); a.currentTime = x / n * ms; }
+    function glide() { var n = c.offsetWidth; if (!n) return; var ms = n / PACE * 1000; a = s.animate([{ transform: "translate3d(0,0,0)" }, { transform: "translate3d(-50%,0,0)" }], { duration: ms, iterations: Infinity }); a.currentTime = x / n * ms; }
     function take() { if (!a) return; var ms = a.effect.getTiming().duration, k = ((a.currentTime || 0) % ms) / ms; put(k * c.offsetWidth); a.cancel(); a = null; }
     function go() { if (!loop) { last = performance.now(); loop = requestAnimationFrame(step); } }
     function px(d) { take(); put(x + d); if (v) go(); }
@@ -212,7 +212,7 @@
     var t = e.target, f = t.closest && t.closest(".cbf");
     if (!f) {                                           // "/" anywhere on a page that has the box
       if (e.key !== "/" || e.ctrlKey || e.metaKey || e.altKey || t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) return;
-      var g = D.querySelector(".cbf input"); if (g) { e.preventDefault(); g.focus(); g.closest(".cbf").scrollIntoView({ block: "nearest" }); } return;
+      var g = D.querySelector(".cbf input, .cbgf input"); if (g) { e.preventDefault(); g.focus(); g.closest(".cbf, .cbgf").scrollIntoView({ block: "nearest" }); } return;
     }
     if (t.tagName !== "INPUT") return;
     var H = f.__hits || [], i = f.__i === undefined ? -1 : f.__i;

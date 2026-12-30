@@ -6,8 +6,8 @@
     CM.picture(a)                        # the same map as a picture to put under a chart (film_kit.minimap)
 
 The shapes (cbl/ui/map_shapes.json: floor, rooms, blocks, walls and lines as SVG paths) are in the minimap's own pixels, so
-anything the VOD reader measured lands where it happened. Coal and Sentry were drawn from their callout sheets before any
-VOD of them was read, so they're moved onto the minimap by their hills or bomb sites (learn()).
+anything the VOD reader measured lands where it happened. Sentry was drawn from its callout sheet before any VOD of it was
+read, so it's moved onto the minimap by its hills or bomb sites (learn()).
 
 Everything laid over a map takes its colours from M, which follows the theme: M.a and M.b (the two teams; attack and
 defence; losses and wins), M.ink (names, rings), M.halo (the thin edge that keeps a mark apart from the map), M.grey.

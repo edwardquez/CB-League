@@ -1955,8 +1955,10 @@ def _why(m: dict, f: dict, areas: list[dict], S: list[dict], flips: list[dict], 
 
     def since(p, ok, u, back=20.0):                    # how long something had been so: back from u while ok(where they were)
         s = u
-        for q in reversed([q for q in pts.get(p) or [] if max(u - back, last(p, u)) <= q[0] <= u]):
-            if not ok(q[1:3]):
+        P, lo = pts.get(p) or [], max(u - back, last(p, u))
+        for i in range(bisect.bisect_right(P, u, key=lambda q: q[0]) - 1, -1, -1):
+            q = P[i]
+            if q[0] < lo or not ok(q[1:3]):
                 break
             s = q[0]
         return s

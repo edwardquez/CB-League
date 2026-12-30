@@ -72,13 +72,13 @@ def start(page_title: str) -> None:
 _MOTION = (ROOT / "cbl" / "ui" / "motion.js").read_text(encoding="utf-8")
 _KEEP = (ROOT / "cbl" / "ui" / "keep.js").read_text(encoding="utf-8")
 _LIVE = (ROOT / "cbl" / "ui" / "live.js").read_text(encoding="utf-8")
-_OWN = {t: (f"cb-{f}", (ROOT / "cbl" / "ui" / f"{f}.js").read_text(encoding="utf-8")) for t, f in (("Home", "home"), ("Players", "players"))}      # a page's own
+_OWN = {t: (f"cb-{f}", (ROOT / "cbl" / "ui" / f"{f}.js").read_text(encoding="utf-8")) for t, f in (("Home", "home"), ("Players", "players"), ("Glossary", "glossary"))}      # a page's own
 
 
 def motion(title: str = "") -> None:
     """Puts cbl/ui/motion.js into the page once: figures play when scrolled into view and again when a filter changes
     them; and cbl/ui/logo.js, Oreo at the top of the menu; and cbl/ui/live.js, the figures you can play with; cbl/ui/keep.js, which keeps the styling on while a page changes;
-    and, in the holidays, cbl/ui/holiday.js, the lights and snow; and what one page has of its own (_OWN): Home's live figures, the Players page's picks. Streamlit doesn't run scripts placed in page text, so a zero-height component adds it to the page instead."""
+    and, in the holidays, cbl/ui/holiday.js, the lights and snow; and what one page has of its own (_OWN): Home's live figures, the Players page's picks, the Glossary's search. Streamlit doesn't run scripts placed in page text, so a zero-height component adds it to the page instead."""
     season = holiday.on()
     with st.container(key="cb_motion"):
         if season:
@@ -97,13 +97,13 @@ def header(title: str, allow_all: bool = True, key: str = "season", show_picker:
         cur = data.default_season() if data.default_season() in values else values[0]
     with st.container(key="cb_head"):
         left, right = st.columns([3, 1], vertical_alignment="bottom")
-        with right:
-            if show_picker:
-                pick = st.selectbox("Season", values, index=values.index(cur), format_func=dict(opts).get, key=f"_pick_{key}")
-                st.session_state["season"] = pick
-                cur = pick
+        if show_picker and st.session_state.get(f"_pick_{key}") in values:       # (what the picker below says: the title comes first, so a page never opens with only its picker)
+            cur = st.session_state[f"_pick_{key}"]
         with left:
             ui.html(ui.eyebrow(data.season_label(cur)) + ui.h1(title))
+        with right:
+            if show_picker:
+                st.session_state["season"] = cur = st.selectbox("Season", values, index=values.index(cur), format_func=dict(opts).get, key=f"_pick_{key}")
     st.write("")
     return cur
 

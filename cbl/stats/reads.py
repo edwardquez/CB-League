@@ -289,6 +289,8 @@ def route_habits(ms: list[dict], map_name: str, side: str, spots: list | None = 
     run = sorted(F.run_speed(m) for m in here)[len(here) // 2]
     won = {(m["id"], r["n"]): r["winner"] for m in here for r in F.rounds(m)}
     at = {s[0]: s[-2:] for s in spots}
+    if not at:          # (a new map: nobody has named its places yet, so there's no way to say which way anyone goes)
+        return []
     S = defaultdict(list)
     for r in F.routes(here, map_name, None, side):
         if not r.get("ts") or not r["kind"]:
